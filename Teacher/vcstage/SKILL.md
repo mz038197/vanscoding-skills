@@ -2,7 +2,7 @@
 name: vcstage
 description: >-
   Project rules for a VCStage student project: the built-in database
-  (stage/db/app.db, db.js, uv run db), Migrations, and the files to keep.
+  (stage/db/app.db, db.js, uv run --no-sync db), Migrations, and the files to keep.
   Use in a folder with stage/ and shell/, or when the user asks to save,
   read, add, change or delete data, or to add a table or a column.
 version: "1.0.0"
@@ -13,8 +13,8 @@ updated: "2026-12-07"
 
 VCStage 是學生的專案範本。學生在舞台（`stage/`）做自己的網頁，後端程式在 `shell/`。學生不寫程式，也不寫 SQL：需求交給兩種 Agent。這份 skill 給兩種 Agent 用：
 
-- **Remote Agent**：學生在 Agent Builder 做的 agent。它在平台上執行，只能用 VansPod 的 Local Tool（`local_status`、`bash`）操作學生的電腦。
-- **Coding Agent**：學生電腦上的 AI 寫程式工具，例如 Claude Code。
+- **Remote Agent**：學生在 Agent Builder 做的 agent。它在平台上執行，只能用 VansPod 的 Local Tool 操作學生的電腦：`local_status`、`bash`，讀檔案時用 `read_file`。
+- **Coding Agent**：學生電腦上寫舞台程式的 agent，例如 Claude Code。
 
 ## 1. 開始工作前
 
@@ -44,7 +44,7 @@ Agent → uv run --no-sync db → 後端（shell/）→ stage/db/app.db
 
 先看 `db.js` 開頭的說明，再照舞台第一頁 notes 範例的寫法做。值一律用 `?` 和 `params` 傳入。
 
-### Agent：uv run db
+### Agent：uv run --no-sync db
 
 在 Project Folder 執行：
 
@@ -60,13 +60,14 @@ uv run --no-sync db "INSERT INTO notes (text) VALUES (?)" "下午三點交作業
 ```
 
 - 一次只執行一句 SQL。值用 `?` 和參數傳入，參數照順序填進 `?`。SQL 用雙引號包起來；Remote Agent 的 `bash` 是 Git Bash。
+- 參數用 `/` 開頭時（例如 `"/notes"`），在指令前面加 `MSYS_NO_PATHCONV=1`：`MSYS_NO_PATHCONV=1 uv run --no-sync db "INSERT INTO pages (path) VALUES (?)" "/notes"`。沒有它，Git Bash 會把 `/notes` 改成 `C:/Program Files/Git/notes`。
 - 讀取：每一筆印一行 JSON，最多 200 筆，最後一行是 `共 N 筆`。超過 200 筆時，用 `LIMIT` 和 `OFFSET` 分次讀。
 - 修改：印出 `{"changes": 1, "lastId": 3}`。
 - 錯誤：中文說明印在 stderr，結束碼是 1。照說明修正，再執行一次。
 - 一定要加 `--no-sync`。`uv run app` 執行中時，沒有 `--no-sync` 的 `uv run db` 在 Windows 上可能失敗。
 - 如果找不到 `db` 指令，請學生先執行一次 `uv run app`，再試一次。
 - 執行時只能用 `SELECT`、`INSERT`、`UPDATE`、`DELETE`。其他的句子會被擋下，訊息是「要改資料表，請新增 Migration」。照第 3 節做。
-- 只用 `uv run db` 開 `app.db`。不要用 `sqlite3` 指令或自己的 Python 程式開它，因為那樣會跳過後端的規則。
+- 只用 `uv run --no-sync db` 開 `app.db`。不要用 `sqlite3` 指令或自己的 Python 程式開它，因為那樣會跳過後端的規則。
 
 ## 3. 改資料表：新增一個 Migration
 

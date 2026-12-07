@@ -300,6 +300,7 @@ npx skills add mz038197/vanscoding-skills/Teacher/peas-capstone-report
 npx skills add mz038197/vanscoding-skills/Teacher/peas-workshop-advanced-coach
 npx skills add mz038197/vanscoding-skills/Teacher/fadou-ai-exam-coach
 npx skills add mz038197/vanscoding-skills/Teacher/netlify-publish
+# vcstage 有旗標：裝到 .agents/ 和 .claude/ 兩處，複製（不用連結）才能 commit 進學生的 git
 npx skills add mz038197/vanscoding-skills/Teacher/vcstage --agent codex claude-code --copy -y
 ```
 
@@ -699,6 +700,7 @@ npx skills add mz038197/vanscoding-skills/Teacher/peas-capstone-report
 npx skills add mz038197/vanscoding-skills/Teacher/peas-workshop-advanced-coach
 npx skills add mz038197/vanscoding-skills/Teacher/fadou-ai-exam-coach
 npx skills add mz038197/vanscoding-skills/Teacher/netlify-publish
+# vcstage 有旗標：裝到 .agents/ 和 .claude/ 兩處，複製（不用連結）才能 commit 進學生的 git
 npx skills add mz038197/vanscoding-skills/Teacher/vcstage --agent codex claude-code --copy -y
 
 # Productivity
