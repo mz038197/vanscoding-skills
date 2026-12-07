@@ -10,7 +10,7 @@
 
 ### 簡介
 
-**Vanscoding Skills** 是一個專業的 AI 技能庫，涵蓋文檔處理、Microsoft MarkItDown 轉 Markdown、Obsidian 整合、進階技能工程化、瀏覽器與網頁自動化（含 Webwright code-as-action、Playwright CLI）、網路搜尋與查證（Felo CLI）、媒體創作（含 VCR／Codex／Gemini 生圖）、電腦視覺與人臉辨識、教學課務流程（含凡思 PEAS 陪練／教練／VTuber MVP 陪練／LLM Wiki 建置陪練／Agent Studio 專題報告／Workshop Bridge **WG-13～22**／課堂 Netlify 發佈）、Agent 設定與記憶、開發與 Git 工作流程、Readmoo 階段一匯出、前端設計與生產力工具。本 monorepo 包含 39 個可獨立安裝的技能模組。
+**Vanscoding Skills** 是一個專業的 AI 技能庫，涵蓋文檔處理、Microsoft MarkItDown 轉 Markdown、Obsidian 整合、進階技能工程化、瀏覽器與網頁自動化（含 Webwright code-as-action、Playwright CLI）、網路搜尋與查證（Felo CLI）、媒體創作（含 VCR／Codex／Gemini 生圖）、電腦視覺與人臉辨識、教學課務流程（含凡思 PEAS 陪練／教練／VTuber MVP 陪練／LLM Wiki 建置陪練／Agent Studio 專題報告／Workshop Bridge **WG-13～22**／課堂 Netlify 發佈／VCStage 專案規則）、Agent 設定與記憶、開發與 Git 工作流程、Readmoo 階段一匯出、前端設計與生產力工具。本 monorepo 包含 40 個可獨立安裝的技能模組。
 
 ### 專案架構
 
@@ -72,7 +72,8 @@ vanscoding-skills/                     # Monorepo 根目錄
 │   ├── peas-capstone-report/          # 凡思 Agent Studio 專題報告（MD／PPT／Word、架構圖、server 拓撲）
 │   ├── peas-workshop-advanced-coach/  # 凡思 Workshop Bridge 教練（WG-13～22 路由、bridge 卡、WG-22 拆檔）
 │   ├── fadou-ai-exam-coach/           # 法鬥超人｜AI 素養認證備考（網頁 50 題模擬考、複習、專項）
-│   └── netlify-publish/               # 課堂靜態檔發佈到 Netlify（ticket login、一律 prod）
+│   ├── netlify-publish/               # 課堂靜態檔發佈到 Netlify（ticket login、一律 prod）
+│   └── vcstage/                       # VCStage 專案規則（內建資料庫、Migration；Remote Agent 與 Coding Agent 共用）
 │
 └── Productivity/                      # 🚀 生產力工具整合
     ├── google-email/                  # Gmail 電子郵件管理
@@ -92,7 +93,7 @@ vanscoding-skills/                     # Monorepo 根目錄
 - **Media/** - 媒體生成、音樂與 CLI 生圖（4 個技能）
 - **Vision/** - 電腦視覺與人臉辨識（1 個技能）
 - **Search/** - 搜尋、查證與即時資訊（1 個技能）
-- **Teacher/** - 教學與課務流程（9 個技能）
+- **Teacher/** - 教學與課務流程（10 個技能）
 - **Productivity/** - 雲端工具、Readmoo 與前端設計（4 個技能）
 
 **每個技能的標準結構：**
@@ -102,7 +103,7 @@ vanscoding-skills/                     # Monorepo 根目錄
 - `LICENSE.txt` - 授權條款（如適用）
 - 其他文件 - 參考資料、指南、架構定義等
 
-**共計：** 39 個可獨立安裝的技能模組
+**共計：** 40 個可獨立安裝的技能模組
 
 ### 技能概覽
 
@@ -195,6 +196,7 @@ vanscoding-skills/                     # Monorepo 根目錄
 | **peas-workshop-advanced-coach** | 凡思 Workshop Bridge 教練 | **WG-13～22** 路由／狀態機：依 `references/bridge/` 逐關卡 handoff；WG-13～21 可選直接實作或引導釐清；**WG-22** 契約優先拆檔 `agent_core.py` + `main.py` |
 | **fadou-ai-exam-coach** | 法鬥超人｜AI 素養認證備考 | 資策會 III 複習、專項練習、**50 題網頁模擬考**（`build_mock_exam.py --open`）、錯題解析；上傳版題庫、反套題 |
 | **netlify-publish** | 課堂 Netlify 發佈 | 本機靜態檔／`dist` 上傳；學生只在瀏覽器授權；一律 `--prod`；缺 `index.html` 時複製首頁檔 |
+| **vcstage** | VCStage 專案規則 | 先讀 `README.md`；資料只存 `app.db`（網頁用 `db.js`，Agent 用 `uv run --no-sync db`）；改資料表新增 Migration；刪除前先問 |
 
 
 #### 🤖 Nanobot 整合（Agents）
@@ -298,6 +300,7 @@ npx skills add mz038197/vanscoding-skills/Teacher/peas-capstone-report
 npx skills add mz038197/vanscoding-skills/Teacher/peas-workshop-advanced-coach
 npx skills add mz038197/vanscoding-skills/Teacher/fadou-ai-exam-coach
 npx skills add mz038197/vanscoding-skills/Teacher/netlify-publish
+npx skills add mz038197/vanscoding-skills/Teacher/vcstage --agent codex claude-code --copy -y
 ```
 
 **生產力工具（Productivity）：**
@@ -491,7 +494,7 @@ git tag v2.0.0  # 重大更新
 
 ### Introduction
 
-**Vanscoding Skills** is a comprehensive AI skill library for document processing, Microsoft MarkItDown-to-Markdown workflows, Obsidian integration, advanced skill engineering, browser automation (including Webwright code-as-action and Playwright CLI), web search and fact-finding (Felo CLI), media creation (including VCR/Codex/Gemini CLI image generation), computer vision and face recognition, teaching workflows (including Fansi PEAS coaches, LLM Wiki setup coaching, VTuber MVP coaching, Agent Studio capstone report coaching, Workshop Bridge WG-13–22, and classroom Netlify publish), agent configuration and memory, development and Git workflows, Readmoo stage-1 export workflows, frontend design guidance, and productivity tools. This monorepo contains 39 skill modules that can be installed and used independently.
+**Vanscoding Skills** is a comprehensive AI skill library for document processing, Microsoft MarkItDown-to-Markdown workflows, Obsidian integration, advanced skill engineering, browser automation (including Webwright code-as-action and Playwright CLI), web search and fact-finding (Felo CLI), media creation (including VCR/Codex/Gemini CLI image generation), computer vision and face recognition, teaching workflows (including Fansi PEAS coaches, LLM Wiki setup coaching, VTuber MVP coaching, Agent Studio capstone report coaching, Workshop Bridge WG-13–22, classroom Netlify publish, and VCStage project rules), agent configuration and memory, development and Git workflows, Readmoo stage-1 export workflows, frontend design guidance, and productivity tools. This monorepo contains 40 skill modules that can be installed and used independently.
 
 ### Project Structure
 
@@ -518,7 +521,7 @@ The repository is organized into nine categories:
   - facenet-cli: facenet-pytorch CLI (`fnet`) for embeddings, face DB, 1:1 / 1:N matching, optional JSON
 - **Search/** - Search, lookup, and current information (1 module)
   - felo-cli: Prefer `@willh/felo-cli --json`, SDK, or `FELO_API_KEY` + Felo OpenAPI for search and fact-finding
-- **Teacher/** - Teaching and class operations (9 modules)
+- **Teacher/** - Teaching and class operations (10 modules)
   - orangeapple-class-report: Orange Apple post-class parent report workflow (Chrome DevTools + Obsidian)
   - peas-example-coach: Fansi checklist coaching — required items only, PEAS splash, thinking grid, `session-records/`, Understanding Assessment Summary (five axes + Sigmoid)
   - peas-challenge-coach: Fansi challenge coach after checklist — `challenges.md`, aligned specs, six-column prompts, program then understanding acceptance (`uv run`), shared scoring format
@@ -528,6 +531,7 @@ The repository is organized into nine categories:
   - peas-workshop-advanced-coach: Fansi Workshop Bridge coach — WG-13–22 router/state machine via `references/bridge/` cards; WG-22 contract-first split of `agent_core.py` + `main.py`
   - fadou-ai-exam-coach: Fadou AI literacy exam coach — III certification review, drill practice, 50-question web mock exam (`build_mock_exam.py --open`), wrong-answer review
   - netlify-publish: Classroom static-file publish to Netlify — ticket login in the student's browser, always `--prod`, copy homepage to `index.html` when missing
+  - vcstage: VCStage project rules for the Remote Agent and the Coding Agent — read `README.md` first, data only in `app.db` (`db.js` / `uv run --no-sync db`), table changes by a new Migration, confirm before DELETE
 - **Productivity/** - Productivity tools (4 modules)
   - google-email, google-calendar, readmoo-capture, frontend-design
 
@@ -624,6 +628,7 @@ Each skill is self-contained with its own SKILL.md, scripts (where applicable), 
 | **peas-workshop-advanced-coach** | Fansi Workshop Bridge coach | **WG-13–22** — progress scan via `wg_milestone_checklist.md`, route to one `references/bridge/` card; WG-22 contract-first split of `agent_core.py` + `main.py` |
 | **fadou-ai-exam-coach** | Fadou AI literacy exam coach | III certification review, drill practice, **50-question web mock exam** with auto-open browser; upload-safe question banks, anti-leak rules |
 | **netlify-publish** | Classroom Netlify publish | Upload local static files / `dist`; student authorizes in their own browser; always `--prod`; copy homepage to `index.html` if missing |
+| **vcstage** | VCStage project rules | Read `README.md` first; data only in `app.db` (`db.js` for the page, `uv run --no-sync db` for agents); new Migration for a table change; confirm before DELETE |
 
 
 #### 🚀 Productivity Tools
@@ -694,6 +699,7 @@ npx skills add mz038197/vanscoding-skills/Teacher/peas-capstone-report
 npx skills add mz038197/vanscoding-skills/Teacher/peas-workshop-advanced-coach
 npx skills add mz038197/vanscoding-skills/Teacher/fadou-ai-exam-coach
 npx skills add mz038197/vanscoding-skills/Teacher/netlify-publish
+npx skills add mz038197/vanscoding-skills/Teacher/vcstage --agent codex claude-code --copy -y
 
 # Productivity
 npx skills add mz038197/vanscoding-skills/Productivity/google-email
@@ -716,7 +722,7 @@ Individual skills may have their own license terms. Check the LICENSE.txt file i
 🎵 **Media & Creation** - ACE Music; Codex CLI and Gemini CLI image generation  
 👁️ **Vision** - facenet-cli (`fnet`) for face embeddings, matching, optional JSON output  
 🔍 **Search** - felo-cli for web search, lookup, and current information (CLI, SDK, API)  
-📚 **Teacher** - Orange Apple reports; **Fansi PEAS teaching skills** (example → challenge → Workshop Bridge `peas-workshop-advanced-coach` for WG-13–22) with shared `session-records/` and aligned scoring where applicable; **LLM Wiki coach** (`peas-llm-wiki-coach`) for Karpathy-mode project wiki setup; **VTuber MVP coach** (`peas-vtuber-coach`) for Agent Studio PNGtuber GIF + TTS workflow; **Capstone report coach** (`peas-capstone-report`) for MD/PPT/DOCX deliverables with architecture and server diagrams; **Netlify publish** (`netlify-publish`) for classroom static sites  
+📚 **Teacher** - Orange Apple reports; **Fansi PEAS teaching skills** (example → challenge → Workshop Bridge `peas-workshop-advanced-coach` for WG-13–22) with shared `session-records/` and aligned scoring where applicable; **LLM Wiki coach** (`peas-llm-wiki-coach`) for Karpathy-mode project wiki setup; **VTuber MVP coach** (`peas-vtuber-coach`) for Agent Studio PNGtuber GIF + TTS workflow; **Capstone report coach** (`peas-capstone-report`) for MD/PPT/DOCX deliverables with architecture and server diagrams; **Netlify publish** (`netlify-publish`) for classroom static sites; **VCStage rules** (`vcstage`) for the built-in database  
 🤖 **Agents** - SOUL.md personality design, AGENTS.md construction, Agent Memory, nanobot LINE channel setup  
 🔧 **Rich Toolset** - Python / JavaScript scripts, API references  
 ☁️ **Cloud Integration** - Google (Gmail, Calendar, Sheets), OAuth; Readmoo web reader stage-1 capture workflow  
