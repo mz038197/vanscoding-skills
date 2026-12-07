@@ -2,10 +2,10 @@
 name: vcstage
 description: >-
   Project rules for a VCStage student project: the built-in database
-  (stage/db/app.db, db.js, uv run --no-sync db), Migrations, and the files to keep.
+  (stage/db/app.db, db.js, uv run --no-sync db), Migrations, and how to change the back end.
   Use in a folder with stage/ and shell/, or when the user asks to save,
   read, add, change or delete data, or to add a table or a column.
-version: "1.0.0"
+version: "1.1.0"
 updated: "2026-12-07"
 ---
 
@@ -98,9 +98,18 @@ uv run --no-sync db "INSERT INTO notes (text) VALUES (?)" "下午三點交作業
 2. 告訴使用者筆數和條件，問使用者要不要執行。
 3. 等使用者同意，再執行。
 
-## 5. 不可以做的事
+## 5. 改後端和 db.js
 
-- 不可以修改 `shell/` 資料夾裡的檔案，也不可以修改 `stage/db.js`。這些是範本的程式，改壞了，舞台和資料庫都不能用。如果需要的功能沒有，告訴使用者。
+學生可以自由客製整個專案，包括後端（`shell/`）和 `stage/db.js`。使用者要的功能需要改它們時，就改：
+
+1. 告訴使用者要改哪些檔案，以及為什麼。
+2. 改完以後，請學生停掉 `uv run app`，再執行一次。`shell/` 的改動要重新啟動才會生效。舞台的檔案（`stage/`）不用。
+3. 如果 app 開不起來，或舞台壞了，用 `git diff shell/ stage/db.js` 找出改動。改不好時，用 `git checkout -- shell/ stage/db.js` 還原到上一次 commit。
+
+改了 `shell/db.py` 時，本文件的資料庫規則可能也跟著變了，例如可以執行的 SQL 種類。以程式為準。
+
+## 6. 不可以做的事
+
 - 不可以修改已經套用的 Migration。
 - 不可以用 `localStorage`、另外的資料庫或 JSON 資料檔存資料。
 - 指令裡不要寫到 `.env` 這個名字。寫到它的指令不會自動執行，要等學生核准。
