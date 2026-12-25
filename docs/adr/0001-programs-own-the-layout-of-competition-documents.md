@@ -2,11 +2,11 @@
 
 Status: accepted
 
-Students use different Coding Agents, and Vans does not want the quality to depend on which one. So in the `competition-docs` skill, the Coding Agent only asks fixed questions, writes text from the answers and translates it into English. Programs in the skill do the layout, make the files and check the rules.
+Students use different Coding Agents, and Vans does not want the quality to depend on which one. So in the `competition-docs` skill, the Coding Agent reads the student's project if there is one, asks questions, writes text from the answers, and translates the texts that need English. Most of the questions are about fixed topics (15 for 育秀盃). The topics, their order and the condition to pass each topic are fixed. If the student cannot meet a condition or skips a topic, the Coding Agent does not add what the student did not say. Most follow-up questions are not fixed: the Coding Agent makes them from the student's answers, with a maximum of 3 for each topic. If the student names a new function after topic 6, the Coding Agent also asks if it works now, and this question does not count. Programs in the skill do the layout, make the files and check the rules.
 
 - For 育秀盃, the programs make the 企劃書 as a PDF, and the poster and the two pictures as JPEG. They use fixed templates and the Chrome on the student's computer. The programs run with `uv`, which VCStage students already install.
 - For 扶輪盃, the programs fill the organizer's own pptx, because the organizer supplies that layout. They never change the fields 組別, 學校 and 組員, which the student fills in PowerPoint.
-- The student confirms each text before it goes into a file.
+- The student confirms each text that the Coding Agent writes before it goes into a file to hand in. The student supplies the 競賽編號 that the organizer sends, and decides the 隊伍名稱, 舊作聲明 and 配色. The program does not ask for a confirmation of these four items. The program also does not ask for a confirmation of the planned functions in `最後的清單.md`, because the student does not hand in that file.
 
 ## Considered options
 
