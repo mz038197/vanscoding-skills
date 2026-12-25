@@ -1,0 +1,200 @@
+"""「比賽文件」資料夾的格式：讀檔、解析、確認紀錄。兩個比賽共用。
+
+格式的說明在 references/folder-format.md。
+"""
+
+import hashlib
+import json
+import re
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+FOLDER_NAME = "比賽文件"
+NAMES_FILE = "名字檔.txt"
+PICTURES = "圖片"
+OUTPUT = "產生的檔案"
+CONFIRMATIONS = "確認紀錄.json"
+
+GITIGNORE_COMMENT = "# 這些檔案有學校和人的名字，不要放進 git"
+GITIGNORE_RULES = ["名字檔*", "*.[pP][pP][tT][xX]"]
+
+
+class Stop(Exception):
+    """不能繼續執行。訊息直接給學生看。"""
+
+
+@dataclass(frozen=True)
+class Problem:
+    """一項沒通過的檢查：在哪裡、怎麼了、要改什麼。"""
+
+    where: str
+    what: str
+    fix: str
+
+    def __str__(self) -> str:
+        return f"[{self.where}] {self.what}\n   要改：{self.fix}"
+
+
+@dataclass
+class Section:
+    """「## 標題」下面的欄位。"""
+
+    fields: dict[str, str] = field(default_factory=dict)
+
+
+def read_text(path: Path) -> str:
+    """讀 UTF-8 文字檔，並拿掉 <!-- 說明 -->。檔案有問題時丟出 ValueError。"""
+    try:
+        text = path.read_text("utf-8-sig")
+    except FileNotFoundError:
+        raise ValueError("找不到這個檔案") from None
+    except UnicodeDecodeError:
+        raise ValueError("這個檔案不是 UTF-8 編碼") from None
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
+    if "<!--" in text:
+        raise ValueError("說明文字「<!--」後面少了「-->」")
+    return "\n".join(line.rstrip() for line in text.splitlines()).strip()
+
+
+def read_problem(where: str, error: ValueError) -> Problem:
+    fixes = {
+        "找不到這個檔案": "再執行一次 init，它會補回缺少的檔案，不會蓋掉別的檔案。",
+        "這個檔案不是 UTF-8 編碼": "用編輯器另存新檔，編碼選 UTF-8。",
+        "說明文字「<!--」後面少了「-->」": "在說明文字的最後補上「-->」，或把說明文字刪掉。",
+    }
+    return Problem(where, str(error), fixes[str(error)])
+
+
+def parse_fields(
+    text: str, where: str, allowed: dict[str, tuple[str, ...]]
+) -> tuple[dict[str, Section], list[Problem]]:
+    """解析「欄位：內容」。allowed 是每個「## 標題」可以有的欄位，沒有標題的用 ""。"""
+    sections: dict[str, Section] = {}
+    problems: list[Problem] = []
+    current: str | None = ""
+    titles = "、".join(f"「## {title}」" for title in allowed if title)
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or re.match(r"#(?!#)", line):
+            continue
+        if line.startswith("##"):
+            title = re.sub(r"\s", "", line.lstrip("#"))
+            current = title
+            if title not in allowed:
+                current = None  # 跳過整段，只說一次
+                problems.append(
+                    Problem(where, f"不認得標題「{title}」", f"標題只能用{titles}。")
+                    if titles
+                    else Problem(where, f"不認得標題「{title}」", "刪掉這一段。")
+                )
+            elif title in sections:
+                problems.append(
+                    Problem(where, f"標題「{title}」出現兩次", "只留下一段。")
+                )
+            else:
+                sections[title] = Section()
+            continue
+        if current is None:
+            continue
+        names = allowed.get(current, ())
+        match = re.match(r"(?:[-*]\s+)?\**([^：:*]+?)\**\s*[：:]\**\s*(.*)$", line)
+        place = f"{current}：" if current else ""
+        if not match or match[1].strip() not in names:
+            options = "、".join(f"「{name}：」" for name in names)
+            fix = (
+                f"一行寫一個欄位，欄位只能是{options}。"
+                if options
+                else f"把這一行放到標題下面。標題可以用{titles}。"
+            )
+            problems.append(Problem(where, f"{place}看不懂這一行「{line}」", fix))
+            continue
+        fields = sections.setdefault(current, Section()).fields
+        name = match[1].strip()
+        if name in fields:
+            problems.append(
+                Problem(where, f"{place}欄位「{name}」出現兩次", "只留下一行。")
+            )
+            continue
+        fields[name] = match[2].strip()
+    return sections, problems
+
+
+class Workspace:
+    """學生專案裡的「比賽文件」資料夾。"""
+
+    def __init__(self, project: Path) -> None:
+        self.root = project / FOLDER_NAME
+
+    def require(self, competition: str) -> None:
+        if not (self.root / competition).is_dir():
+            raise Stop(
+                f"在 {self.root.parent} 找不到「{FOLDER_NAME}/{competition}」資料夾。\n"
+                f"請先到專案的資料夾，再執行 init {competition}。"
+            )
+
+    def create(self, competition: str, templates: dict[str, str]) -> list[str]:
+        """建立資料夾，只寫還沒有的檔案。回傳新建立的檔案。"""
+        if self.root.exists() and not self.root.is_dir():
+            raise Stop(f"已經有一個檔案叫「{FOLDER_NAME}」。請先把它改名，再執行一次。")
+        for folder in (self.root / PICTURES, self.root / competition / OUTPUT):
+            folder.mkdir(parents=True, exist_ok=True)
+        self._protect_names()
+        created = []
+        for name, content in templates.items():
+            path = self.root / competition / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if not path.exists():
+                path.write_text(content, "utf-8")
+                created.append(f"{competition}/{name}")
+        return created
+
+    def _protect_names(self) -> None:
+        path = self.root / ".gitignore"
+        # 用位元組讀和接在後面，學生原本的內容不管什麼編碼都不會變。
+        old = path.read_bytes() if path.exists() else b""
+        lines = {line.strip() for line in old.splitlines()}
+        missing = [rule for rule in GITIGNORE_RULES if rule.encode() not in lines]
+        if missing:
+            start = "\n" if old and not old.endswith(b"\n") else ""
+            text = start + "\n".join([GITIGNORE_COMMENT, *missing]) + "\n"
+            with path.open("ab") as file:
+                file.write(text.encode())
+
+    # 確認紀錄：學生確認過的內容留下指紋，內容改了就不算確認過。
+
+    def _confirmations(self) -> dict[str, dict[str, str]]:
+        path = self.root / CONFIRMATIONS
+        if not path.exists():
+            return {}
+        try:
+            records = json.loads(path.read_text("utf-8"))
+            if all(isinstance(r["指紋"], str) for r in records.values()):
+                return records
+        except (ValueError, AttributeError, KeyError, TypeError):
+            pass
+        raise Stop(
+            f"「{FOLDER_NAME}/{CONFIRMATIONS}」壞掉了，這個檔只能由小程式寫。\n"
+            "請刪掉它，再請學生重新確認每一段文字。"
+        )
+
+    def is_confirmed(self, key: str, content: bytes) -> bool | None:
+        """True 是確認過，False 是確認後又改過，None 是沒有確認過。"""
+        record = self._confirmations().get(key)
+        return None if record is None else record["指紋"] == fingerprint(content)
+
+    def confirm(self, contents: dict[str, bytes]) -> None:
+        records = self._confirmations()
+        now = datetime.now().astimezone().isoformat(timespec="seconds")
+        for key, content in contents.items():
+            records[key] = {"指紋": fingerprint(content), "確認時間": now}
+        path = self.root / CONFIRMATIONS
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(
+            json.dumps(records, ensure_ascii=False, indent=2) + "\n", "utf-8"
+        )
+        temporary.replace(path)
+
+
+def fingerprint(content: bytes) -> str:
+    return hashlib.sha256(content).hexdigest()
