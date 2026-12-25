@@ -27,7 +27,7 @@
 
 ## 小程式
 
-在學生專案的資料夾執行 `uv run .agents/skills/competition-docs/scripts/competition_docs.py`，後面加：
+在學生專案的資料夾執行 `uv run 〈skill 資料夾〉/scripts/competition_docs.py`（`〈skill 資料夾〉` 照 SKILL.md 的「小程式」換掉），後面加：
 
 | 指令 | 功能 |
 | --- | --- |

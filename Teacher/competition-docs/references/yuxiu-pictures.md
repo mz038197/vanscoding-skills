@@ -107,7 +107,7 @@
 學生說「都看過了」以後，才執行（有填畫面2、畫面3 時，加上 `看過畫面2`、`看過畫面3`）：
 
 ```
-uv run .agents/skills/competition-docs/scripts/competition_docs.py check 育秀盃 --confirm 看過畫面1 看過作品圖1 看過作品圖2 看過海報畫面1 看過海報畫面2
+uv run 〈skill 資料夾〉/scripts/competition_docs.py check 育秀盃 --confirm 看過畫面1 看過作品圖1 看過作品圖2 看過海報畫面1 看過海報畫面2
 ```
 
 換過圖片以後，那一張要請學生再看一次，再確認一次。

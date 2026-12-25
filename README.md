@@ -196,23 +196,30 @@ vanscoding-skills/                     # Monorepo 根目錄
 | **peas-workshop-advanced-coach** | 凡思 Workshop Bridge 教練 | **WG-13～22** 路由／狀態機：依 `references/bridge/` 逐關卡 handoff；WG-13～21 可選直接實作或引導釐清；**WG-22** 契約優先拆檔 `agent_core.py` + `main.py` |
 | **fadou-ai-exam-coach** | 法鬥超人｜AI 素養認證備考 | 資策會 III 複習、專項練習、**50 題網頁模擬考**（`build_mock_exam.py --open`）、錯題解析；上傳版題庫、反套題 |
 | **netlify-publish** | 課堂 Netlify 發佈 | 本機靜態檔／`dist` 上傳；學生只在瀏覽器授權；一律 `--prod`；缺 `index.html` 時複製首頁檔 |
-| **competition-docs** | 育秀盃比賽文件 | 引導學生回答 15 題並照回答追問，再確認文字和圖片；小程式畫系統架構圖和功能流程圖，產生企劃書 PDF、作品說明、A3 攤位海報和 2 張作品圖片，再檢查規則。學生用 zip 安裝，見[下面的步驟](#competition-docs-zip) |
+| **competition-docs** | 育秀盃比賽文件 | 引導學生回答 15 題並照回答追問，再確認文字和圖片；小程式畫系統架構圖和功能流程圖，產生企劃書 PDF、作品說明、A3 攤位海報和 2 張作品圖片，再檢查規則。學生用 `npx skills add` 安裝，見[下面的步驟](#competition-docs-install) |
 
 > `vcstage` skill 已搬到 [vcstage](https://github.com/mz038197/vcstage) repo，原始碼以該 repo 為準。
 
-<a id="competition-docs-zip"></a>
+<a id="competition-docs-install"></a>
 
-**學生怎麼用 competition-docs（不用裝 Node）**
+**學生怎麼用 competition-docs**
 
-電腦要有 [Google Chrome](https://www.google.com/chrome/) 和一個 Coding Agent。沒有 uv 時，Coding Agent 會說明怎麼安裝。
+電腦要有 [Node.js](https://nodejs.org/)（安裝指令 `npx` 需要它）、[Google Chrome](https://www.google.com/chrome/) 和一個 Coding Agent。沒有 uv 時，Coding Agent 會說明怎麼安裝。
 
-1. 下載 `competition-docs.zip`。它會放在這個 repo 的 [Releases](https://github.com/mz038197/vanscoding-skills/releases) 頁面；還沒看到檔案，就是還沒發布。
-2. 在檔案總管對 zip 按右鍵，選「解壓縮全部」。把位置改成你的專案資料夾，不要用它建議的新資料夾。只有想法、還沒有專案的話，先建立一個空的資料夾，解壓縮到那裡。
-3. 確認專案裡有 `.agents\skills\competition-docs\SKILL.md`。
-4. 用 Coding Agent 打開專案資料夾，說：「讀 .agents/skills/competition-docs/SKILL.md，我要準備育秀盃」。
+1. 打開你的專案資料夾。只有想法、還沒有專案的話，先建立一個空的資料夾。
+2. 在那個資料夾打開終端機，執行下面的指令。問安裝範圍時選 **Project**，問工具時選你用的 Coding Agent：
+
+   ```bash
+   npx skills add mz038197/vanscoding-skills/Teacher/competition-docs
+   ```
+
+3. 用 Coding Agent 打開同一個資料夾，說：「用 competition-docs 這個 skill，我要準備育秀盃」。
+4. Coding Agent 找不到這個 skill 時，把它關掉再打開，再說一次。還是找不到時，改說：「讀 .agents/skills/competition-docs/SKILL.md，我要準備育秀盃」。只裝給 Claude Code 時，把 `.agents` 換成 `.claude`。
 5. Coding Agent 可能會問能不能執行 `competition_docs.py`（例如要在沙箱外執行 `uv`）。這是 skill 的小程式，可以允許。
 
-老師打包的指令是 `uv run scripts/package_competition_docs.py`。它把 commit 過的 skill 檔案寫成 `dist/competition-docs.zip`，這個檔案不進 git。
+要更新時，在同一個資料夾執行 `npx skills update competition-docs -p`。`比賽文件/` 裡的內容不會改。
+
+備用的 zip 由老師用 `uv run scripts/package_competition_docs.py` 打包。
 
 
 #### 🤖 Nanobot 整合（Agents）
@@ -644,23 +651,30 @@ Each skill is self-contained with its own SKILL.md, scripts (where applicable), 
 | **peas-workshop-advanced-coach** | Fansi Workshop Bridge coach | **WG-13–22** — progress scan via `wg_milestone_checklist.md`, route to one `references/bridge/` card; WG-22 contract-first split of `agent_core.py` + `main.py` |
 | **fadou-ai-exam-coach** | Fadou AI literacy exam coach | III certification review, drill practice, **50-question web mock exam** with auto-open browser; upload-safe question banks, anti-leak rules |
 | **netlify-publish** | Classroom Netlify publish | Upload local static files / `dist`; student authorizes in their own browser; always `--prod`; copy homepage to `index.html` if missing |
-| **competition-docs** | 育秀盃 competition documents | Guides a student team through 15 fixed topics and asks follow-up questions from their answers; programs make the proposal PDF, the entry text, the A3 poster and 2 pictures, and check the rules. Students install it from a zip, see [the steps](#competition-docs-zip-en) |
+| **competition-docs** | 育秀盃 competition documents | Guides a student team through 15 fixed topics and asks follow-up questions from their answers; programs make the proposal PDF, the entry text, the A3 poster and 2 pictures, and check the rules. Students install it with `npx skills add`, see [the steps](#competition-docs-install-en) |
 
 > The `vcstage` skill moved to the [vcstage](https://github.com/mz038197/vcstage) repo. That repo holds its source.
 
-<a id="competition-docs-zip-en"></a>
+<a id="competition-docs-install-en"></a>
 
-**How students use competition-docs (no Node needed)**
+**How students use competition-docs**
 
-The computer needs [Google Chrome](https://www.google.com/chrome/) and a coding agent. If `uv` is missing, the coding agent tells the student how to install it.
+The computer needs [Node.js](https://nodejs.org/) (the install command `npx` uses it), [Google Chrome](https://www.google.com/chrome/) and a coding agent. If `uv` is missing, the coding agent tells the student how to install it.
 
-1. Download `competition-docs.zip`. It will be on the [Releases](https://github.com/mz038197/vanscoding-skills/releases) page of this repo. If the file is not there, it is not published yet.
-2. In File Explorer, right-click the zip and select "Extract All". Change the location to the project folder. Do not use the new folder that Windows suggests. With only an idea and no project, make an empty folder and extract the zip there.
-3. Make sure that the project has `.agents\skills\competition-docs\SKILL.md`.
-4. Open the project folder with the coding agent and say: 「讀 .agents/skills/competition-docs/SKILL.md，我要準備育秀盃」.
+1. Open the project folder. With only an idea and no project, make an empty folder first.
+2. Open a terminal in that folder and run the command below. Select **Project** as the scope, and select your coding agent:
+
+   ```bash
+   npx skills add mz038197/vanscoding-skills/Teacher/competition-docs
+   ```
+
+3. Open the same folder with the coding agent and say: 「用 competition-docs 這個 skill，我要準備育秀盃」.
+4. If the coding agent does not find the skill, close it, open it again and say the sentence again. If it still does not find the skill, say: 「讀 .agents/skills/competition-docs/SKILL.md，我要準備育秀盃」. If you installed it only for Claude Code, change `.agents` to `.claude`.
 5. The coding agent can ask for permission to run `competition_docs.py`. For example, it can ask to run `uv` outside its sandbox. This is the program of the skill, and you can allow it.
 
-To make the zip, run `uv run scripts/package_competition_docs.py`. It writes the committed skill files to `dist/competition-docs.zip`, which is not in git.
+To update the skill, run `npx skills update competition-docs -p` in the same folder. It does not change the content of `比賽文件/`.
+
+As a backup, the teacher can make a zip with `uv run scripts/package_competition_docs.py`.
 
 
 #### 🚀 Productivity Tools

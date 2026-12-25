@@ -1,7 +1,7 @@
 ---
 name: competition-docs
 description: 一步一步引導學生準備育秀盃的比賽文件：讀專案或把想法收成一句話、問 15 題並照學生的回答追問、寫文字、放圖片，產生企劃書 PDF、作品說明、攤位海報和作品圖片。學生說「我要準備育秀盃」、要接著做比賽文件，或要改比賽文件時使用。
-version: "1.4.0"
+version: "1.4.1"
 updated: "2026-12-26"
 ---
 
@@ -23,13 +23,20 @@ updated: "2026-12-26"
 
 ## 小程式
 
-在專案的資料夾執行，不要先 `cd` 到別的地方。一次只執行一行，不用 `&&`、`|` 或變數接別的東西，因為執行環境可能會擋下來，或多問學生一次：
+小程式在這份 SKILL.md 旁邊的 `scripts/` 裡。先決定 `〈skill 資料夾〉`，它是這份 SKILL.md 所在的資料夾：
+
+- **在學生的專案裡**：用從專案資料夾開始的路徑，例如 `.agents/skills/competition-docs` 或 `.claude/skills/competition-docs`。
+- **在專案外面**（裝成全域）：用完整的路徑，例如 `C:/Users/student/.agents/skills/competition-docs`。
+
+路徑用 `/`，不用 `\`。路徑裡有空格時，用 `"` 把 `〈skill 資料夾〉/scripts/competition_docs.py` 整段包起來。例如 skill 在 `.claude/skills/competition-docs` 時，第一行是 `uv run .claude/skills/competition-docs/scripts/competition_docs.py init 育秀盃`。
+
+在專案的資料夾執行，不要先 `cd` 到別的地方。`比賽文件/` 會建在執行指令的資料夾裡。一次只執行一行，不用 `&&`、`|` 或變數接別的東西，因為執行環境可能會擋下來，或多問學生一次：
 
 ```
-uv run .agents/skills/competition-docs/scripts/competition_docs.py init 育秀盃
-uv run .agents/skills/competition-docs/scripts/competition_docs.py check 育秀盃
-uv run .agents/skills/competition-docs/scripts/competition_docs.py check 育秀盃 --confirm 作品動機
-uv run .agents/skills/competition-docs/scripts/competition_docs.py make 育秀盃
+uv run 〈skill 資料夾〉/scripts/competition_docs.py init 育秀盃
+uv run 〈skill 資料夾〉/scripts/competition_docs.py check 育秀盃
+uv run 〈skill 資料夾〉/scripts/competition_docs.py check 育秀盃 --confirm 作品動機
+uv run 〈skill 資料夾〉/scripts/competition_docs.py make 育秀盃
 ```
 
 下面只寫 `init`、`check`、`check 育秀盃 --confirm` 和 `make`，執行時用上面的整行指令。結束碼 1 是檢查沒通過，不是程式壞掉。結束碼 2 是不能執行，把訊息告訴學生，照訊息處理。
@@ -46,7 +53,7 @@ uv run .agents/skills/competition-docs/scripts/competition_docs.py make 育秀�
 
 ## 第 2 步：準備資料夾
 
-1. 確認現在的資料夾裡有 `.agents/skills/competition-docs/SKILL.md`。沒有的話，請學生用 Coding Agent 打開專案的資料夾，再說一次同一句話，然後停下來。
+1. 確認現在的資料夾是學生的專案，空的資料夾也可以。現在的資料夾是使用者的家目錄、桌面、下載，或是在 `〈skill 資料夾〉` 裡面時，請學生用 Coding Agent 打開專案的資料夾，再說一次同一句話，然後停下來。
 2. 執行 `uv --version`。找不到 uv 時，送出這段話，然後停下來：
 
    > 你的電腦還沒有 uv，小程式需要它。請這樣安裝：
@@ -54,7 +61,7 @@ uv run .agents/skills/competition-docs/scripts/competition_docs.py make 育秀�
    > 1. 按開始，搜尋「PowerShell」，打開它。
    > 2. 貼上這一行，按 Enter：
    >    `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
-   > 3. 裝好後，把 Coding Agent 整個關掉再打開，再說一次：「讀 .agents/skills/competition-docs/SKILL.md，我要準備育秀盃」。
+   > 3. 裝好後，把 Coding Agent 整個關掉再打開，再說一次：「用 competition-docs 這個 skill，我要準備育秀盃」。
 
 3. 執行 `init 育秀盃`。它只補上缺少的檔案，不改學生寫的內容。`進度.md` 和 `共用答案.md` 也由它建立，不要自己建立或整份重寫。
 4. 讀 `比賽文件/進度.md` 和 `比賽文件/共用答案.md`，再看 `init` 印出的「新建立的檔案」。從上往下，用第一個符合的：
@@ -80,7 +87,7 @@ uv run .agents/skills/competition-docs/scripts/competition_docs.py make 育秀�
 
 ## 第 3 步：看專案，收成一句話
 
-先看專案的資料夾有什麼，不算 `.agents/`、`比賽文件/` 和名稱用「.」開頭的檔案：
+先看專案的資料夾有什麼，不算 `比賽文件/`、`skills-lock.json` 和名稱用「.」開頭的檔案和資料夾（例如 `.agents/`、`.claude/`）：
 
 - 有 `stage/` 和 `shell/`：**有 VCStage 專案**。
 - 有其他程式檔：**有其他專案**。
