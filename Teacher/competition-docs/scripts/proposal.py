@@ -121,5 +121,5 @@ def _figures(pictures: Mapping[str, Picture], titles: list[str], style: str) -> 
         if (picture := pictures.get(title))
     ]
     if not figures:
-        return EMPTY_PARAGRAPH
+        return '<p class="empty">（圖片尚未填寫或尚未確認）</p>'
     return f'<div class="figures {style}">{"".join(figures)}</div>'

@@ -12,8 +12,10 @@ UNSUPPORTED = {
     r"!?\[[^\]\n]*\]\(": "連結或圖片",
     r"^\s*>": "引用記號「>」",
     r"^\s*([-*_])(\s*\1){2,}\s*$": "分隔線",
-    r"(?<![0-9A-Za-z*])\*(?![\s*])[^*\n]*[^\s*]\*(?!\*)": "斜體記號「*」",
-    r"(?<![0-9A-Za-z_])__[^_\n]+__": "底線記號「__」",
+    r"^\s*(#[^\s#]|#+\s*$)": "標題記號「#」，後面要有空格和標題",
+    # 前後是空白或標點才算記號，「鏡頭*1、馬達*2」和「__init__.py」是一般的文字。
+    r"\*{3}|(?<![\w*])\*(?![\s*])[^*\n]*(?<!\s)\*(?![\w*])": "斜體記號「*」",
+    r"(?<!\w)_(?!\s)[^\n]*?(?<!\s)_(?!\.?\w)": "底線記號「_」",
     r"~~[^~\n]+~~": "刪除線記號「~~」",
 }
 
@@ -22,6 +24,8 @@ WORD = re.compile(
     r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3105-\u312f\U00020000-\U0003ffff]"
     r"|[^\W_\u3040-\U0003ffff]+(?:['’.\-][^\W_\u3040-\U0003ffff]+)*"
 )
+# 「2**3」的兩邊都是數字，不是粗體。
+BOLD = re.compile(r"(?:(?<!\d)\*\*|\*\*(?!\d))(.+?)\*\*")
 CHINESE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003ffff]")
 
 
@@ -67,7 +71,7 @@ def unsupported(text: str) -> list[str]:
         for pattern, name in UNSUPPORTED.items()
         if re.search(pattern, text, re.MULTILINE)
     ]
-    if any("**" in _plain(block.text) for block in parse(text)):
+    if any("**" in strip_bold(block.text) for block in parse(text)):
         found.append("沒有成對的粗體記號「**」")
     return found
 
@@ -75,7 +79,7 @@ def unsupported(text: str) -> list[str]:
 def count_words(text: str) -> int:
     # 全形的英文和數字先變成半形，才算得到。
     return sum(
-        len(WORD.findall(unicodedata.normalize("NFKC", _plain(block.text))))
+        len(WORD.findall(unicodedata.normalize("NFKC", strip_bold(block.text))))
         for block in parse(text)
     )
 
@@ -94,7 +98,7 @@ def to_plain(text: str) -> str:
         ):
             lines.append("")
         mark = {"bullet": "- ", "number": f"{block.number}. "}.get(block.kind, "")
-        lines.append(mark + _plain(block.text))
+        lines.append(mark + strip_bold(block.text))
         previous = block.kind
     return "\n".join(lines)
 
@@ -110,7 +114,7 @@ def to_html(text: str) -> str:
             if wanted:
                 html.append(f"<{wanted}>")
             open_list = wanted
-        body = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escape(block.text))
+        body = BOLD.sub(r"<strong>\1</strong>", escape(block.text))
         body = body.replace("\n", "<br>")
         if block.kind == "heading":
             html.append(f"<h3>{body}</h3>")
@@ -125,5 +129,5 @@ def to_html(text: str) -> str:
     return "\n".join(html)
 
 
-def _plain(text: str) -> str:
-    return re.sub(r"\*\*(.+?)\*\*", r"\1", text)
+def strip_bold(text: str) -> str:
+    return BOLD.sub(r"\1", text)

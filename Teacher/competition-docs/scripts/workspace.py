@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from markup import strip_bold
+
 FOLDER_NAME = "比賽文件"
 PICTURES = "圖片"
 OUTPUT = "產生的檔案"
@@ -86,7 +88,8 @@ def parse_fields(
     current: str | None = ""
     titles = "、".join(f"「## {title}」" for title in allowed if title)
     for line in text.splitlines():
-        line = line.strip()
+        original = line
+        line = strip_bold(line.strip())
         if not line or re.match(r"#(?!#)", line):
             continue
         if line.startswith("##"):
@@ -109,9 +112,9 @@ def parse_fields(
         if current is None:
             continue
         names = allowed.get(current, ())
-        match = re.match(r"(?:[-*]\s+)?\**([^：:*]+?)\**\s*[：:]\**\s*(.*)$", line)
+        match = re.match(r"(?:[-*]\s+)?\s*([^：:]+?)\s*[：:]\s*(.*?)\s*$", line)
         place = f"{current}：" if current else ""
-        if not match or match[1].strip() not in names:
+        if not match or match[1] not in names or "**" in line or "***" in original:
             options = "、".join(f"「{name}：」" for name in names)
             fix = (
                 f"一行寫一個欄位，欄位只能是{options}。"
@@ -121,13 +124,13 @@ def parse_fields(
             problems.append(Problem(where, f"{place}看不懂這一行「{line}」", fix))
             continue
         fields = sections.setdefault(current, Section()).fields
-        name = match[1].strip()
+        name = match[1]
         if name in fields:
             problems.append(
                 Problem(where, f"{place}欄位「{name}」出現兩次", "只留下一行。")
             )
             continue
-        fields[name] = match[2].strip().removeprefix("**").removesuffix("**").strip()
+        fields[name] = match[2]
     return sections, problems
 
 
@@ -202,7 +205,7 @@ class Workspace:
         _write_json(self.root / CONFIRMATIONS, records)
 
     def write_outputs(self, competition: str, files: dict[str, bytes]) -> list[Path]:
-        """寫入產生的檔案，再刪掉上一次產生的檔案，學生才不會交錯。
+        """刪掉上一次產生的檔案，再寫入新的，學生才不會交錯。
 
         只刪紀錄裡有的檔案，學生自己放的檔案不會動。
         """
@@ -217,10 +220,11 @@ class Workspace:
             generated, old = {}, set()
         # 先記錄新舊兩邊的檔名。中途停下來時，下一次還是刪得到舊的檔案。
         _write_json(record, generated | {competition: sorted(old | set(files))})
-        for name, content in files.items():
-            (folder / name).write_bytes(content)
+        # 先刪再寫：Windows 不分大小寫，只改大小寫的競賽編號會是同一個檔案。
         for name in old - set(files):
             (folder / name).unlink(missing_ok=True)
+        for name, content in files.items():
+            (folder / name).write_bytes(content)
         _write_json(record, generated | {competition: sorted(files)})
         return [folder / name for name in files]
 

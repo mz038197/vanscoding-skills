@@ -132,6 +132,8 @@ def test_mock_pictures_are_marked(complete_project: Path) -> None:
         ("舊作聲明：未使用", "舊作聲明：不知道", "舊作聲明"),
         ("舊作聲明：未使用", "舊作聲明：採用", "其它競賽"),
         ("舊作聲明：未使用", "舊作聲名：未使用", "看不懂這一行「舊作聲名：未使用」"),
+        ("隊伍名稱：雲朵實驗隊", "隊伍名稱：**雲朵實驗隊", "看不懂這一行"),
+        ("隊伍名稱：雲朵實驗隊", "隊伍名稱：***雲朵實驗隊***", "看不懂這一行"),
     ],
 )
 def test_student_information(
@@ -229,8 +231,15 @@ def test_confirm_shows_the_text_and_refuses_an_empty_one(
         ("作品名稱_中文", "圖書\n小幫手", "只能寫一行"),
         ("作品名稱_中文", "很長的名稱" * 25, "合計"),
         ("其它競賽", "| 比賽 | 結果 |\n|---|---|", "表格"),
-        ("其它競賽", "參加過*校內*比賽", "斜體"),
+        ("其它競賽", "參加過 *校內* 比賽", "斜體"),
+        ("其它競賽", "參加過***校內***比賽", "斜體"),
+        ("其它競賽", "參加過 _校內_ 比賽", "底線"),
+        ("其它競賽", "參加過 __校內__ 比賽", "底線"),
         ("其它競賽", "參加過~~校內~~比賽", "刪除線"),
+        ("其它競賽", "參加過**校內比賽", "沒有成對"),
+        ("其它競賽", "參加過校內比賽，算出 2**3 和 4**2", "沒有成對"),
+        ("其它競賽", "#參加過校內比賽", "標題記號"),
+        ("其它競賽", "參加過校內比賽\n\n###", "標題記號"),
         ("作品動機", "字" * 200 + "\n\n" + "ｗｏｒｄ " * 150, "現在 350 字"),
         ("作品動機", "word " * 250, "要用中文寫"),
         ("作品名稱_中文", "Library Buddy", "要用中文寫"),
@@ -375,6 +384,26 @@ def test_chrome_path_that_cannot_run(complete_project: Path) -> None:
     assert "請安裝 Google Chrome" in result.stderr
 
 
+def test_ordinary_symbols_are_kept(complete_project: Path) -> None:
+    text = "參加過**校內**比賽，用了鏡頭*1、馬達*2，盒子是長*寬*高，程式是 __init__.py 和 user_name_list"
+    write_confirmed(complete_project, "其它競賽", text)
+
+    assert run(complete_project, "make", "育秀盃").returncode == 0
+    printed = pdf_text(complete_project / OUTPUT / "YS24-0099_企劃書.pdf")
+    assert re.sub(r"\s", "", text.replace("**", "")) in printed
+
+
+def test_competition_number_that_changes_only_in_case(complete_project: Path) -> None:
+    run(complete_project, "make", "育秀盃")
+    edit(complete_project, "基本資料.md", "YS24-0099", "ys24-0099")
+
+    assert run(complete_project, "make", "育秀盃").returncode == 0
+    assert outputs(complete_project) == {
+        "ys24-0099_企劃書.pdf",
+        "ys24-0099_作品名稱和說明.txt",
+    }
+
+
 def test_common_markdown_habits_still_look_right(complete_project: Path) -> None:
     edit(
         complete_project,
@@ -382,10 +411,23 @@ def test_common_markdown_habits_still_look_right(complete_project: Path) -> None
         "隊伍名稱：雲朵實驗隊",
         "- **隊伍名稱**： **雲朵實驗隊**",
     )
+    edit(
+        complete_project,
+        "基本資料.md",
+        "舊作聲明：未使用",
+        "** 舊作聲明 **：** 未使用 **",
+    )
     edit(complete_project, "文字/執行計劃.md", "### 執行方法", "###執行方法")
-    confirm(complete_project, "執行計劃")
+    edit(
+        complete_project,
+        "圖片說明.md",
+        "說明：三個主要畫面",
+        "**說明：** 三個**主要**畫面",
+    )
+    confirm(complete_project, "執行計劃", "圖片說明")
 
     assert run(complete_project, "make", "育秀盃").returncode == 0
     text = pdf_text(complete_project / OUTPUT / "YS24-0099_企劃書.pdf")
-    assert "雲朵實驗隊" in text and "執行方法" in text
+    for value in ("雲朵實驗隊", "執行方法", "三個主要畫面"):
+        assert value in text
     assert "**" not in text and "#" not in text
