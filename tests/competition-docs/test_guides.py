@@ -64,6 +64,14 @@ def test_new_poster_picture_asks_for_the_places_again() -> None:
         assert words in line
 
 
+def test_new_picture_asks_for_the_caption_and_the_mock_mark_again() -> None:
+    text = (SKILL / "references/yuxiu-pictures.md").read_text("utf-8")
+    (line,) = [line for line in text.splitlines() if line.startswith("換過圖片以後")]
+
+    for words in ("「說明」", "「示意圖」", "真的截圖", "再確認 `圖片說明`"):
+        assert words in line
+
+
 def test_student_points_at_cells_and_sees_the_frame() -> None:
     text = (SKILL / "references/yuxiu-pictures.md").read_text("utf-8")
     text = text[text.index("### 海報畫面1、海報畫面2") : text.index("## 確認說明文字")]

@@ -406,13 +406,20 @@ def _load_picture(
         return [path], None
     # 圖片換過以後，內容的指紋不同，要重新確認。
     seen = workspace.is_confirmed(_seen_key(title), path.read_bytes())
+    # 第一次確認以前換過圖片時，小程式不知道，所以每一次都提醒。
+    after_change = (
+        "「示意圖」還對不對，再用 grid 看「海報.md」的重點"
+        if title in POSTER_PICTURES
+        else "「說明」和「示意圖」還對不對"
+    )
     unseen = Problem(
         PICTURES_FILE,
         f"{title}：學生還沒確認看過這張圖片"
         if seen is None
         else f"{title}：確認以後又換過圖片",
         f"請學生打開「{FOLDER_NAME}/{PICTURES}」裡的這張圖片，看圖片裡有沒有學校、系所、"
-        f"老師或組員的名字。沒有的話，執行 check {NAME} --confirm {SEEN}{title}。",
+        f"老師或組員的名字。換過圖片的話，也看{after_change}。都沒問題的話，"
+        f"執行 check {NAME} --confirm {SEEN}{title}。",
     )
     problems = [] if seen else [unseen]
     mock = fields.get("示意圖")

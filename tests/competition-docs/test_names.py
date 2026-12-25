@@ -99,6 +99,23 @@ def test_a_name_inside_another_english_word_is_not_a_name(
     assert result.returncode == 0, result.stdout
 
 
+@pytest.mark.parametrize(
+    "text", ["資訊科技", "資訊科技優班", "資訊科（技高）", "資訊科學生"]
+)
+def test_a_department_is_found_also_in_an_ordinary_word(
+    complete_project: Path, text: str
+) -> None:
+    add_names(complete_project, "資訊科")
+    write_confirmed(complete_project, "其它競賽", f"我們是{text}")
+
+    result = run(complete_project, "check", "育秀盃")
+
+    assert result.returncode == 1
+    assert "[文字/其它競賽.md] 第 1 段有名字檔裡的名字" in result.stdout
+    assert "一般的詞剛好包含名字，也換一個說法" in result.stdout
+    assert "資訊科" not in result.stdout
+
+
 def test_a_different_form_of_tai_and_accents_are_found(complete_project: Path) -> None:
     add_names(complete_project, "台東海角國中", "José Peña")
     write_confirmed(

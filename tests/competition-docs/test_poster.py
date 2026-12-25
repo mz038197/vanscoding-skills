@@ -919,6 +919,38 @@ def test_missing_picture_and_changed_poster_text_make_a_draft(
     }
 
 
+@pytest.mark.parametrize(
+    ("mode", "scale", "kind", "clear"),
+    [
+        ("I;16", 256, "PNG", None),
+        # 透明的那一個灰色變白，其他的灰色不變。
+        ("I;16", 256, "PNG", 200 * 256),
+        ("L", 1, "PNG", None),
+        ("I", 1, "TIFF", None),
+    ],
+)
+def test_a_grey_picture_keeps_its_grey(
+    complete_project: Path, mode: str, scale: int, kind: str, clear: int | None
+) -> None:
+    greys = (0, 100, 200)
+    image = Image.new(mode, (1600, 1131))
+    for column, grey in enumerate(greys):
+        # Pillow 用數字填 16 位元的圖片時，會填成 0，所以貼一張圖。
+        image.paste(Image.new(mode, (534, 1131), grey * scale), (column * 533, 0))
+    options = {} if clear is None else {"transparency": clear}
+    path = complete_project / "比賽文件/圖片/作品圖一.png"
+    image.save(path, kind, **options)
+    confirm(complete_project, "看過作品圖1")
+
+    assert run(complete_project, "make", "育秀盃").returncode == 0
+
+    made = open_output(complete_project, "YS24-0099_圖片1")
+    for column, grey in enumerate(greys):
+        expected = 255 if clear == grey * scale else grey
+        colour = made.getpixel((made.width * (2 * column + 1) // 6, made.height // 2))
+        assert max(abs(value - expected) for value in colour) < 4
+
+
 def test_large_pictures_are_compressed_until_they_cannot(
     complete_project: Path,
 ) -> None:
