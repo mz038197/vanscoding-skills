@@ -24,6 +24,7 @@ def test_init_creates_the_folder_in_an_empty_project(tmp_path: Path) -> None:
     assert "競賽編號：" in (docs / "育秀盃/基本資料.md").read_text("utf-8")
     assert (docs / "育秀盃/文字/作品動機.md").is_file()
     assert (docs / "育秀盃/圖片說明.md").is_file()
+    assert "## 一句話介紹" in (docs / "育秀盃/海報.md").read_text("utf-8")
 
 
 def test_init_again_keeps_what_the_student_wrote(tmp_path: Path) -> None:

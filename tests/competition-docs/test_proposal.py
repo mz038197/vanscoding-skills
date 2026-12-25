@@ -5,11 +5,19 @@ from pathlib import Path
 
 import pymupdf
 import pytest
-from helpers import confirm, run
+from helpers import (
+    OUTPUT,
+    YUXIU,
+    assert_draft,
+    confirm,
+    draw_picture,
+    edit,
+    outputs,
+    run,
+    write_confirmed,
+)
 from PIL import Image
 
-YUXIU = "比賽文件/育秀盃"
-OUTPUT = f"{YUXIU}/產生的檔案"
 CHAPTERS = [
     "作品說明介紹",
     "作品動機",
@@ -21,38 +29,10 @@ CHAPTERS = [
 ]
 
 
-def outputs(project: Path) -> set[str]:
-    return {path.name for path in (project / OUTPUT).iterdir()}
-
-
 def pdf_text(path: Path) -> str:
     """PDF 的文字，去掉換行和空白，才不會受到斷行影響。"""
     with pymupdf.open(path) as pdf:
         return re.sub(r"\s", "", "".join(page.get_text() for page in pdf))
-
-
-def edit(project: Path, name: str, old: str, new: str) -> None:
-    path = project / YUXIU / name
-    text = path.read_text("utf-8")
-    assert old in text
-    path.write_text(text.replace(old, new), "utf-8")
-
-
-def write_confirmed(project: Path, name: str, text: str) -> None:
-    (project / YUXIU / f"文字/{name}.md").write_text(text, "utf-8")
-    confirm(project, name)
-
-
-def assert_draft(project: Path, *messages: str) -> None:
-    """make 產生草稿、回傳 1，並說明要改什麼。"""
-    result = run(project, "make", "育秀盃")
-    assert result.returncode == 1, result.stdout + result.stderr
-    for message in messages:
-        assert message in result.stdout
-    assert "要改：" in result.stdout
-    names = outputs(project)
-    assert names and all(name.startswith("草稿_") for name in names)
-    assert any(name.endswith("企劃書.pdf") for name in names)
 
 
 def test_complete_work_becomes_a_proposal(complete_project: Path) -> None:
@@ -62,6 +42,9 @@ def test_complete_work_becomes_a_proposal(complete_project: Path) -> None:
     assert outputs(complete_project) == {
         "YS24-0099_企劃書.pdf",
         "YS24-0099_作品名稱和說明.txt",
+        "YS24-0099_海報.jpg",
+        "YS24-0099_圖片1.jpg",
+        "YS24-0099_圖片2.jpg",
     }
     path = complete_project / OUTPUT / "YS24-0099_企劃書.pdf"
     assert path.stat().st_size < 5_000_000
@@ -117,9 +100,9 @@ def test_check_passes_without_writing_files(complete_project: Path) -> None:
 def test_mock_pictures_are_marked(complete_project: Path) -> None:
     run(complete_project, "make", "育秀盃")
 
-    # 完整的例子裡，畫面2 和作品圖1 是示意圖。
+    # 完整的例子裡，畫面2 是示意圖。作品圖1 也是，但是標記在圖片裡，不是文字。
     text = pdf_text(complete_project / OUTPUT / "YS24-0099_企劃書.pdf")
-    assert text.count("示意圖") == 2
+    assert text.count("示意圖") == 1
 
 
 @pytest.mark.parametrize(
@@ -173,6 +156,9 @@ def test_text_that_changed_after_confirmation(complete_project: Path) -> None:
     assert outputs(complete_project) == {
         "YS24-0099_企劃書.pdf",
         "YS24-0099_作品名稱和說明.txt",
+        "YS24-0099_海報.jpg",
+        "YS24-0099_圖片1.jpg",
+        "YS24-0099_圖片2.jpg",
     }
 
 
@@ -269,10 +255,21 @@ def test_more_than_ten_pages(complete_project: Path) -> None:
 
 
 def test_file_that_is_too_large(complete_project: Path) -> None:
-    for path in (complete_project / "比賽文件/圖片").iterdir():
-        Image.effect_noise((2000, 2000), 120).convert("RGB").save(path)
+    # 作品圖先變成 A3 的 JPEG 才放進企劃書，所以要多一張畫面，再用縮小後還是很雜的圖片，才會太大。
+    edit(
+        complete_project,
+        "圖片說明.md",
+        "## 作品圖1",
+        "## 畫面3\n檔案：清單畫面.png\n說明：待放清單\n示意圖：否\n\n## 作品圖1",
+    )
+    confirm(complete_project, "圖片說明")
+    pictures = complete_project / "比賽文件/圖片"
+    draw_picture(pictures / "清單畫面.png", (900, 1600), "#79b791")
+    for path in pictures.iterdir():
+        noise = [Image.effect_noise((1400, 1400), 120) for _ in "RGB"]
+        Image.merge("RGB", noise).save(path)
 
-    assert_draft(complete_project, "5,000,000 位元組")
+    assert_draft(complete_project, "[企劃書] 檔案有", "5,000,000 位元組")
 
 
 @pytest.mark.parametrize(
@@ -338,6 +335,9 @@ def test_old_files_do_not_stay_next_to_new_ones(complete_project: Path) -> None:
     assert outputs(complete_project) == {
         "草稿_YS24-0099_企劃書.pdf",
         "草稿_YS24-0099_作品名稱和說明.txt",
+        "草稿_YS24-0099_海報.jpg",
+        "草稿_YS24-0099_圖片1.jpg",
+        "草稿_YS24-0099_圖片2.jpg",
         "我的筆記.txt",
         "backup_企劃書.pdf",
     }
@@ -401,6 +401,9 @@ def test_competition_number_that_changes_only_in_case(complete_project: Path) ->
     assert outputs(complete_project) == {
         "ys24-0099_企劃書.pdf",
         "ys24-0099_作品名稱和說明.txt",
+        "ys24-0099_海報.jpg",
+        "ys24-0099_圖片1.jpg",
+        "ys24-0099_圖片2.jpg",
     }
 
 

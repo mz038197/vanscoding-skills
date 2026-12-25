@@ -8,9 +8,17 @@ from pathlib import Path
 
 import chrome
 import markup
-from PIL import Image, ImageOps
+import pictures
 from pypdf import PdfReader
-from yuxiu_entry import DECLARATIONS, EMPTY, MAX_BYTES, PICTURE_FIELDS, Entry, Picture
+from yuxiu_entry import (
+    DECLARATIONS,
+    EMPTY,
+    MAX_BYTES,
+    PICTURE_FIELDS,
+    WORKS,
+    Entry,
+    Picture,
+)
 
 STYLE = Path(__file__).parent.parent / "assets/proposal.css"
 EMPTY_PARAGRAPH = f'<p class="empty">{EMPTY}</p>'
@@ -18,8 +26,8 @@ EMPTY_PARAGRAPH = f'<p class="empty">{EMPTY}</p>'
 PICTURE_SIZES = [(1800, 88), (1400, 75)]
 
 
-def make_pdf(entry: Entry, target: Path) -> int:
-    """產生企劃書，回傳頁數。"""
+def make_pdf(entry: Entry, works: Mapping[str, Path], target: Path) -> int:
+    """產生企劃書，回傳頁數。works 是排好的作品圖片，和另外上傳的相同。"""
     browser = chrome.find_chrome()
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name)
@@ -28,7 +36,12 @@ def make_pdf(entry: Entry, target: Path) -> int:
         printed = folder / "proposal.pdf"
         for side, quality in PICTURE_SIZES:
             for title, picture in entry.pictures.items():
-                _shrink(picture.path, folder / _file_name(title), side, quality)
+                _shrink(
+                    works.get(title, picture.path),
+                    folder / _file_name(title),
+                    side,
+                    quality,
+                )
             printed.unlink(missing_ok=True)
             chrome.print_pdf(browser, page, printed)
             if printed.stat().st_size < MAX_BYTES:
@@ -38,13 +51,9 @@ def make_pdf(entry: Entry, target: Path) -> int:
 
 
 def _shrink(source: Path, target: Path, side: int, quality: int) -> None:
-    with Image.open(source) as opened:
-        # 重新存成 JPEG，也去掉照片裡的作者和位置資訊。
-        image = ImageOps.exif_transpose(opened).convert("RGBA")
+    image = pictures.open_flat(source)
     image.thumbnail((side, side))
-    flat = Image.new("RGB", image.size, "white")
-    flat.paste(image, mask=image.getchannel("A"))
-    flat.save(target, "JPEG", quality=quality)
+    image.save(target, "JPEG", quality=quality)
 
 
 def _file_name(title: str) -> str:
@@ -105,20 +114,25 @@ def _html(entry: Entry) -> str:
         )
     }
 {chapter("預期結果、用途、影響、效益", body("預期結果"))}
-{chapter("作品圖", _figures(entry.pictures, ["作品圖1", "作品圖2"], "wide"))}
+{chapter("作品圖", _figures(entry.pictures, list(WORKS), "wide"))}
 {chapter("參與其它競賽、修改舊作說明", body("其它競賽"), declaration)}
 </body>
 </html>
 """
 
 
-def _figures(pictures: Mapping[str, Picture], titles: list[str], style: str) -> str:
+def _figures(entries: Mapping[str, Picture], titles: list[str], style: str) -> str:
+    # 作品圖片裡已經有「示意圖」的標記，不用再加一次。
     figures = [
         f'<figure><div class="picture"><img src="{_file_name(title)}" alt="">'
-        + ('<span class="mock">示意圖</span>' if picture.is_mock else "")
+        + (
+            '<span class="mock">示意圖</span>'
+            if picture.is_mock and title not in WORKS
+            else ""
+        )
         + f"</div><figcaption>{escape(picture.caption)}</figcaption></figure>"
         for title in titles
-        if (picture := pictures.get(title))
+        if (picture := entries.get(title))
     ]
     if not figures:
         return '<p class="empty">（圖片尚未填寫或尚未確認）</p>'

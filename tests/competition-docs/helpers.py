@@ -10,6 +10,8 @@ from PIL import Image, ImageDraw
 REPO = Path(__file__).resolve().parents[2]
 PROGRAM = REPO / "Teacher/competition-docs/scripts/competition_docs.py"
 FIXTURE = Path(__file__).parent / "fixtures/complete"
+YUXIU = "比賽文件/育秀盃"
+OUTPUT = f"{YUXIU}/產生的檔案"
 CONFIRM_ALL = [
     "作品名稱_中文",
     "作品名稱_英文",
@@ -21,6 +23,7 @@ CONFIRM_ALL = [
     "預期結果",
     "其它競賽",
     "圖片說明",
+    "海報",
 ]
 
 
@@ -42,6 +45,34 @@ def run(project: Path, *args: str, **env: str) -> subprocess.CompletedProcess[st
 def confirm(project: Path, *names: str) -> None:
     result = run(project, "check", "育秀盃", "--confirm", *names)
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def outputs(project: Path) -> set[str]:
+    return {path.name for path in (project / OUTPUT).iterdir()}
+
+
+def edit(project: Path, name: str, old: str, new: str) -> None:
+    path = project / YUXIU / name
+    text = path.read_text("utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new), "utf-8")
+
+
+def write_confirmed(project: Path, name: str, text: str) -> None:
+    (project / YUXIU / f"文字/{name}.md").write_text(text, "utf-8")
+    confirm(project, name)
+
+
+def assert_draft(project: Path, *messages: str) -> None:
+    """make 產生草稿、回傳 1，並說明要改什麼。"""
+    result = run(project, "make", "育秀盃")
+    assert result.returncode == 1, result.stdout + result.stderr
+    for message in messages:
+        assert message in result.stdout
+    assert "要改：" in result.stdout
+    names = outputs(project)
+    assert names and all(name.startswith("草稿_") for name in names)
+    assert any(name.endswith("企劃書.pdf") for name in names)
 
 
 def draw_picture(path: Path, size: tuple[int, int], color: str) -> None:
