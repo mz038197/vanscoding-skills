@@ -1,6 +1,9 @@
 /* 系統架構圖和功能流程圖共用的樣子。顏色由外面的變數決定：
    --fill、--on-fill 主體，--line 主要的線，--second 第二種流程，--muted 預計，
    --accent、--ink 重點和文字。大小由 diagram.js 決定。 */
+/* 中文字體的彎引號和一個中文字一樣寬，所以英文先用英文字體。海報和企劃書全部的英文都照這裡。 */
+[lang="en"] { font-family: "Segoe UI", "Helvetica Neue", Arial, "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", sans-serif; }
+
 .diagram { position: relative; color: var(--ink); }
 .chinese-only { --small: 60px; --circle: 84px; }
 .diagram svg.lines { position: absolute; left: 0; top: 0; overflow: visible; }

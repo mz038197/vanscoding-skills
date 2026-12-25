@@ -13,6 +13,13 @@ INSTALL = (
     "請安裝 Google Chrome（https://www.google.com/chrome/），再執行一次。\n"
     "已經安裝但還是看到這個訊息時，把環境變數 CHROME_PATH 設成 Chrome 執行檔的位置。"
 )
+OUTSIDE = (
+    "請 Coding Agent 在沙箱外面再執行一次同一個指令。"
+    "Coding Agent 問能不能執行時，請選「允許」。"
+)
+BLOCKED_BY_SANDBOX = f"沙箱擋住了 Chrome，所以它打不開。\n{OUTSIDE}"
+# 沙箱不給權限時，Chrome 印出的錯誤。Windows 的文字跟著語言變，所以看號碼。
+BLOCKED = ("(0x5)", "Permission denied", "Operation not permitted")
 TIMEOUT_SECONDS = 120
 
 
@@ -45,6 +52,7 @@ def print_pdf(chrome: Path, page: Path, target: Path) -> str:
     dom = _run(
         chrome,
         page,
+        target,
         "--no-pdf-header-footer",
         "--dump-dom",
         f"--print-to-pdf={target}",
@@ -62,6 +70,7 @@ def take_screenshot(
     dom = _run(
         chrome,
         page,
+        target,
         "--hide-scrollbars",
         "--force-device-scale-factor=1",
         "--force-color-profile=srgb",
@@ -74,7 +83,8 @@ def take_screenshot(
     return dom
 
 
-def _run(chrome: Path, page: Path, *options: str) -> str:
+def _run(chrome: Path, page: Path, target: Path, *options: str) -> str:
+    """執行 Chrome，回傳它印出的 HTML。target 是 options 要它產生的檔案。"""
     # Chrome 關掉以後可能還有一小段時間鎖住設定資料夾，所以刪不掉時不當成錯誤。
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
         command = [
@@ -94,6 +104,16 @@ def _run(chrome: Path, page: Path, *options: str) -> str:
             )
         except subprocess.TimeoutExpired:
             raise Stop("Chrome 太久沒有回應。請再執行一次。") from None
+        except PermissionError:
+            raise Stop(BLOCKED_BY_SANDBOX) from None
         except OSError:
             raise Stop(f"不能執行電腦上的 Google Chrome。\n{INSTALL}") from None
+    if result.returncode and not (target.is_file() and result.stdout):
+        errors = result.stderr.decode("utf-8", "replace")
+        if any(words in errors for words in BLOCKED):
+            raise Stop(BLOCKED_BY_SANDBOX)
+        raise Stop(
+            f"Chrome 一打開就關掉了（結束碼 {result.returncode}），可能是被沙箱擋住。\n"
+            f"{OUTSIDE}"
+        )
     return result.stdout.decode("utf-8", "replace")

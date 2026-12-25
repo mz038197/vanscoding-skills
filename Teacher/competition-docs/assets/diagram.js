@@ -52,13 +52,16 @@ const Diagram = (() => {
   }
 
   // 只在詞和詞中間換行。標點和「嗎」不能在一行的開頭，左括號不能在一行的最後。
-  // 數字和後面的單位不分開，例如「3 題」。
+  // 數字和後面的單位不分開，例如「3 題」。「就」、「會」這類字和後面的詞不分開。
+  const LEANS_ON_NEXT = /^[就才也都還又再很更最不能會要可把被讓]+$/;
   function markWords(text) {
     let result = "";
+    let previous = "";
     const segmenter = new Intl.Segmenter("zh-Hant", { granularity: "word" });
     for (const { segment, isWordLike } of segmenter.segment(text)) {
-      const joins = !isWordLike || !result || /^[嗎呢吧了的]$/.test(segment) || /([「『（《〈【(\[]|\d\s?)$/.test(result);
+      const joins = !isWordLike || !result || /^[嗎呢吧了的]$/.test(segment) || /([「『（《〈【(\[]|\d\s?)$/.test(result) || LEANS_ON_NEXT.test(previous);
       result += joins ? segment : `\u200b${segment}`;
+      previous = segment;
     }
     return result.replace(/(\d) /g, "$1\u00a0");
   }

@@ -258,3 +258,11 @@ def test_poster_opens_as_one_slide(rotary_project: Path) -> None:
     ids = [s.shape_id for s in presentation.slides[0].shapes]
     assert len(presentation.slides) == 1
     assert len(ids) == len(set(ids))
+
+
+def test_grid_is_only_for_the_other_poster(rotary_project: Path) -> None:
+    result = run(rotary_project, "grid", "扶輪盃")
+
+    assert result.returncode == 2
+    assert "育秀盃" in result.stderr
+    assert "Traceback" not in result.stderr

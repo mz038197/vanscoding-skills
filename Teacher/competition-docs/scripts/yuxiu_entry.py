@@ -123,7 +123,7 @@ OLD_PICTURE = "架構圖"
 # 要另外上傳的作品圖片，和它的檔名。
 WORKS = {"作品圖1": "圖片1", "作品圖2": "圖片2"}
 # 只放在海報上的兩張局部截圖。
-POSTER_PICTURES = ("海報畫面1", "海報畫面2")
+POSTER_PICTURES = poster_entry.SCREENS
 OPTIONAL_PICTURES = {"畫面2", "畫面3"}
 # 學生看過圖片以後，用「看過」加標題確認，例如「看過畫面1」。
 SEEN = "看過"
@@ -393,6 +393,18 @@ def _load_picture(
         return problems, None
     # 還沒看過的圖片也放進草稿，學生才看得到版面。
     return problems, Picture(path, names.mask(fields.get("說明", "")), mock == "是")
+
+
+def poster_screen(
+    workspace: Workspace, title: str, names: Names
+) -> tuple[Path | Problem, bool]:
+    """海報畫面的圖片，還沒確認也可以。第二個值是「檔案」有沒有填。"""
+    try:
+        text = read_text(workspace.root / NAME / PICTURES_FILE)
+    except Unreadable as error:
+        return error.at(PICTURES_FILE), True
+    fields = _parse_pictures(text, names)[0].get(title, {})
+    return find_picture(workspace, title, fields, names), bool(fields.get("檔案"))
 
 
 def _seen_key(title: str) -> str:

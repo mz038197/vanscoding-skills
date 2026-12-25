@@ -98,24 +98,25 @@ def test_complete_work_becomes_a_poster_and_two_pictures(
         assert min(difference(uploaded, image) for image in embedded) < 2
 
 
-@pytest.mark.parametrize("size", [(1600, 900), (1600, 260), (900, 1600)])
-@pytest.mark.parametrize(
-    "places",
-    [
-        ("左", "右", "左上", "中"),
-        ("上", "下", "中", "左下"),
-        ("右上", "右", "右下", "中"),
-    ],
-)
-def test_numbers_do_not_cover_the_screenshots(
-    complete_project: Path, places: tuple[str, ...], size: tuple[int, int]
-) -> None:
-    # 整張圖都是同一個顏色，所以蓋在圖上的東西都看得出來。
-    colors = {"海報拍照": (255, 0, 255), "海報地圖": (0, 255, 0)}
-    for name, color in colors.items():
-        path = complete_project / f"比賽文件/圖片/{name}.png"
-        Image.new("RGB", size, color).save(path)
-    poster = complete_project / YUXIU / "海報.md"
+PURE = {"海報拍照": (255, 0, 255), "海報地圖": (0, 255, 0)}
+LINE = (26, 73, 201)  # 晴空的框和號碼
+
+
+def near(image: Image.Image, color: tuple[int, int, int], most: int) -> Image.Image:
+    """和這個顏色很接近的地方是白色，其他是黑色。"""
+    distance = ImageChops.difference(image, Image.new("RGB", image.size, color))
+    bands = [
+        band.point(lambda value: 255 if value < most else 0)
+        for band in distance.split()
+    ]
+    return ImageChops.multiply(ImageChops.multiply(*bands[:2]), bands[2])
+
+
+def put_marks(project: Path, places: tuple[str, ...], size: tuple[int, int]) -> None:
+    """兩張海報畫面換成單色的圖，每張圖 2 個重點放在 places。"""
+    for name, color in PURE.items():
+        Image.new("RGB", size, color).save(project / f"比賽文件/圖片/{name}.png")
+    poster = project / YUXIU / "海報.md"
     head, *parts = re.split(r"(?m)^(?=## )", poster.read_text("utf-8"))
     kept = [part for part in parts if "重點" not in part.splitlines()[0]]
     marks = [
@@ -129,31 +130,268 @@ def test_numbers_do_not_cover_the_screenshots(
         for index, place in enumerate(places)
     ]
     poster.write_text(head + "".join([*kept, "\n", *marks]), "utf-8")
+
+
+def cells(place: str) -> tuple[int, int, int, int]:
+    """「C5 到 H8」的左、上、右、下，從 0 開始算格線。"""
+    first, last = place.split(" 到 ") if "到" in place else (place, place)
+    left, right = (ord(cell[0]) - ord("A") for cell in (first, last))
+    return left, int(first[1:]) - 1, right + 1, int(last[1:])
+
+
+def box_of(place: str, shot: tuple[int, int, int, int]) -> tuple[float, ...]:
+    """這幾格在海報上的位置。shot 是整張截圖在海報上的位置。"""
+    left, top, right, bottom = shot
+    column, row = (right - left) / 26, (bottom - top) / 16
+    a, b, c, d = cells(place)
+    return (left + a * column, top + b * row, left + c * column, top + d * row)
+
+
+def assert_shows_inside(
+    same: Image.Image, box: tuple[float, ...], message: object, edge: int = 8
+) -> None:
+    """框裡的內容沒有被蓋住。相鄰的框共用一條線，會壓到邊上一點點，所以往內 8px。"""
+    left, top, right, bottom = box
+    inside = tuple(
+        round(value) for value in (left + edge, top + edge, right - edge, bottom - edge)
+    )
+    if inside[2] > inside[0] and inside[3] > inside[1]:
+        assert ImageStat.Stat(same.crop(inside)).mean[0] > 250, message
+
+
+@pytest.mark.parametrize("size", [(1600, 900), (1600, 260), (900, 1600)])
+@pytest.mark.parametrize(
+    "places",
+    [
+        # 左右相鄰；上下疊在同一欄，線要往不同的方向走
+        ("T5 到 V8", "W5 到 Z8", "C3 到 H5", "C9 到 H12"),
+        # 圖的角落；很小的兩格
+        ("A1 到 C2", "X15 到 Z16", "M8", "O8"),
+        # 只有一欄寬的兩個框左右相鄰；上下相鄰
+        ("J5 到 J8", "K5 到 K8", "D3 到 H8", "D9 到 H12"),
+    ],
+)
+def test_frames_are_around_the_right_cells(
+    complete_project: Path, places: tuple[str, ...], size: tuple[int, int]
+) -> None:
+    put_marks(complete_project, places, size)
     confirm(complete_project, "海報", "看過海報畫面1", "看過海報畫面2")
 
     result = run(complete_project, "make", "育秀盃")
 
     assert result.returncode == 0, result.stdout
     image = open_output(complete_project, "YS24-0099_海報")
-    for color in colors.values():
-        distance = ImageChops.difference(image, Image.new("RGB", A3, color))
-        channels = [
-            band.point(lambda value: 255 if value < 60 else 0)
-            for band in distance.split()
-        ]
-        same = ImageChops.multiply(ImageChops.multiply(*channels[:2]), channels[2])
-        left, top, right, bottom = same.getbbox()
-        # 只看框內 24px 以內，不看圖的圓角。
-        inside = same.crop((left + 24, top + 24, right - 24, bottom - 24))
-        assert ImageStat.Stat(inside).mean[0] > 254.9
-        # 圓角以外的邊也沒有被蓋住。
-        for edge in (
-            (left + 30, top + 4, right - 30, top + 12),
-            (left + 30, bottom - 12, right - 30, bottom - 4),
-            (left + 4, top + 30, left + 12, bottom - 30),
-            (right - 12, top + 30, right - 4, bottom - 30),
+    lines = near(image, LINE, 60)
+    for index, color in enumerate(PURE.values()):
+        same = near(image, color, 60)
+        shot = same.getbbox()
+        for place, other in (
+            (places[index * 2], places[index * 2 + 1]),
+            (places[index * 2 + 1], places[index * 2]),
         ):
-            assert ImageStat.Stat(same.crop(edge)).mean[0] > 254
+            box = box_of(place, shot)
+            assert_shows_inside(same, box, (place, other))
+            # 框就在格子的外緣，四邊都有。
+            # 上下兩邊的中間可能是號碼的外圈或連線，所以看靠近左邊的地方。
+            near_left, middle_y = box[0] + 4, (box[1] + box[3]) / 2
+            for x, y in (
+                (box[0] - 5, middle_y),
+                (box[2] + 5, middle_y),
+                (near_left, box[1] - 5),
+                (near_left, box[3] + 5),
+            ):
+                patch = (round(x - 6), round(y - 6), round(x + 6), round(y + 6))
+                assert lines.crop(patch).getbbox(), (place, x, y)
+
+
+@pytest.mark.parametrize("size", [(1600, 900), (900, 1600)])
+@pytest.mark.parametrize(
+    "places", [("W1 到 Z2", "A1 到 D3"), ("O1 到 Z9", "A12 到 Z16"), ("X1", "C12 到 H14")]
+)
+def test_mock_mark_does_not_cover_the_frames(
+    complete_project: Path, places: tuple[str, ...], size: tuple[int, int]
+) -> None:
+    put_marks(complete_project, places * 2, size)
+    for name in PURE:
+        old = f"檔案：{name}.png\n示意圖："
+        edit(complete_project, "圖片說明.md", f"{old}否", f"{old}是")
+    confirm(complete_project, "圖片說明", "海報", "看過海報畫面1", "看過海報畫面2")
+
+    result = run(complete_project, "make", "育秀盃")
+
+    assert result.returncode == 0, result.stdout
+    image = open_output(complete_project, "YS24-0099_海報")
+    assert has_mock_mark(image)
+    for color in PURE.values():
+        same = near(image, color, 60)
+        shot = same.getbbox()
+        for place in places:
+            assert_shows_inside(same, box_of(place, shot), place)
+
+
+def test_mock_mark_stays_when_the_frames_fill_the_picture(
+    complete_project: Path,
+) -> None:
+    put_marks(complete_project, ("A1 到 Z8", "A9 到 Z16") * 2, (1600, 900))
+    for name in PURE:
+        old = f"檔案：{name}.png\n示意圖："
+        edit(complete_project, "圖片說明.md", f"{old}否", f"{old}是")
+    confirm(complete_project, "圖片說明", "海報", "看過海報畫面1", "看過海報畫面2")
+
+    assert run(complete_project, "make", "育秀盃").returncode == 0
+
+    assert has_mock_mark(open_output(complete_project, "YS24-0099_海報"))
+
+
+def test_frames_that_meet_at_a_corner_show_their_cells(complete_project: Path) -> None:
+    places = ("C5 到 H8", "I9 到 M12")
+    put_marks(complete_project, places * 2, (1600, 900))
+    confirm(complete_project, "海報", "看過海報畫面1", "看過海報畫面2")
+
+    assert run(complete_project, "make", "育秀盃").returncode == 0
+
+    image = open_output(complete_project, "YS24-0099_海報")
+    for color in PURE.values():
+        same = near(image, color, 60)
+        for place in places:
+            box = box_of(place, same.getbbox())
+            assert_shows_inside(same, box, place, edge=17)
+
+
+def test_frames_show_on_a_picture_with_the_colour_of_the_line(
+    complete_project: Path,
+) -> None:
+    places = ("C5 到 H8", "I5 到 M8", "C3 到 H8", "D9 到 G12")
+    put_marks(complete_project, places, (1600, 900))
+    confirm(complete_project, "海報", "看過海報畫面1", "看過海報畫面2")
+    assert run(complete_project, "make", "育秀盃").returncode == 0
+    image = open_output(complete_project, "YS24-0099_海報")
+    shots = [near(image, color, 60).getbbox() for color in PURE.values()]
+
+    # 大小一樣，所以截圖在海報上的位置不變。
+    for blue, name in enumerate(PURE, LINE[2]):  # 兩張圖不能是同一張
+        path = complete_project / f"比賽文件/圖片/{name}.png"
+        Image.new("RGB", (1600, 900), (*LINE[:2], blue)).save(path)
+    confirm(complete_project, "看過海報畫面1", "看過海報畫面2")
+    assert run(complete_project, "make", "育秀盃").returncode == 0
+
+    white = near(open_output(complete_project, "YS24-0099_海報"), (255, 255, 255), 90)
+    for index, place in enumerate(places):
+        left, top, right, bottom = box_of(place, shots[index // 2])
+        x, y = left + 25, (top + bottom) / 2
+        for side, patch in {
+            "左": (left - 18, y - 4, left + 7, y + 4),
+            "右": (right - 7, y - 4, right + 18, y + 4),
+            "上": (x - 4, top - 18, x + 4, top + 7),
+            "下": (x - 4, bottom - 7, x + 4, bottom + 18),
+        }.items():
+            assert white.crop([round(v) for v in patch]).getbbox(), (place, side)
+
+
+def test_numbers_are_outside_the_picture(complete_project: Path) -> None:
+    put_marks(
+        complete_project,
+        ("C3 到 H5", "S12 到 X14", "C12 到 H14", "J12 到 M14"),
+        (1600, 900),
+    )
+    confirm(complete_project, "海報", "看過海報畫面1", "看過海報畫面2")
+
+    assert run(complete_project, "make", "育秀盃").returncode == 0
+
+    image = open_output(complete_project, "YS24-0099_海報")
+    lines = near(image, LINE, 60)
+
+    def has_number(x: float, y: float) -> bool:
+        """號碼是實心的，中間的數字旁邊都是同一個顏色。"""
+        patch = lines.crop((round(x - 40), round(y - 8), round(x - 24), round(y + 8)))
+        return ImageStat.Stat(patch).mean[0] > 200
+
+    first, second = (near(image, color, 60).getbbox() for color in PURE.values())
+    column = [(box[2] - box[0]) / 26 for box in (first, second)]
+    # 線比較短的那一邊：第 1 張一個在上面、一個在下面，第 2 張兩個都在下面。
+    assert has_number(first[0] + 5 * column[0], first[1] - 61)
+    assert has_number(first[0] + 21 * column[0], first[3] + 61)
+    assert has_number(second[0] + 5 * column[1], second[3] + 61)
+    assert has_number(second[0] + 11 * column[1], second[3] + 61)
+
+
+@pytest.mark.parametrize(
+    "place", ["Ｃ５到Ｈ８", "c5 ～ h8", "C5-H8", "H8 到 C5", "C 5 到 H 8"]
+)
+def test_other_ways_to_write_the_same_cells(complete_project: Path, place: str) -> None:
+    def poster() -> bytes:
+        assert run(complete_project, "make", "育秀盃").returncode == 0
+        return (complete_project / OUTPUT / "YS24-0099_海報.jpg").read_bytes()
+
+    first = poster()
+    edit(complete_project, "海報.md", "位置：C5 到 H8", f"位置：{place}")
+    confirm(complete_project, "海報")
+
+    assert poster() == first
+
+
+GRIDS = f"{YUXIU}/格子圖"
+
+
+def test_grid_draws_both_pictures_before_the_student_confirms(
+    complete_project: Path,
+) -> None:
+    put_marks(complete_project, ("C5 到 H8", "", "", ""), (800, 450))
+
+    result = run(complete_project, "grid", "育秀盃")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "格子圖" in result.stdout and "海報畫面1.png" in result.stdout
+    assert "C5 到 H8" in result.stdout
+    for title, color in zip(("海報畫面1", "海報畫面2"), PURE.values(), strict=True):
+        with Image.open(complete_project / GRIDS / f"{title}.png") as opened:
+            image = opened.convert("RGB")
+        left, top, right, bottom = near(image, color, 60).getbbox()
+        # 標籤在圖的外面，四邊都有。
+        assert min(left, top, image.width - right, image.height - bottom) > 20
+        # 每一格至少 24px，看得清楚。
+        assert (right - left) / 26 >= 24 and (bottom - top) / 16 >= 24
+        red = near(image, (208, 32, 32), 40).getbbox()
+        if title == "海報畫面2":
+            assert red is None
+            continue
+        # 現在的位置用紅框畫出來。
+        column, row = (right - left) / 26, (bottom - top) / 16
+        expected = (left + 2 * column, top + 4 * row, left + 8 * column, top + 8 * row)
+        assert max(abs(a - b) for a, b in zip(red, expected, strict=True)) < row
+
+
+def test_grid_keeps_the_shape_of_a_large_picture(complete_project: Path) -> None:
+    put_marks(complete_project, ("", "", "", ""), (6000, 2000))
+
+    assert run(complete_project, "grid", "育秀盃").returncode == 0
+
+    with Image.open(complete_project / GRIDS / "海報畫面1.png") as opened:
+        image = opened.convert("RGB")
+    left, top, right, bottom = near(image, PURE["海報拍照"], 60).getbbox()
+    assert abs((right - left) / (bottom - top) - 3) < 0.05
+
+
+def test_grid_waits_for_the_second_picture(complete_project: Path) -> None:
+    edit(complete_project, "圖片說明.md", "檔案：海報地圖.png", "檔案：")
+
+    result = run(complete_project, "grid", "育秀盃")
+
+    assert result.returncode == 0, result.stdout
+    assert "海報畫面2：還沒填「檔案」" in result.stdout
+    assert [p.name for p in (complete_project / GRIDS).iterdir()] == ["海報畫面1.png"]
+
+
+def test_grid_says_which_picture_is_missing(complete_project: Path) -> None:
+    assert run(complete_project, "grid", "育秀盃").returncode == 0
+    (complete_project / "比賽文件/圖片/海報拍照.png").unlink()
+
+    result = run(complete_project, "grid", "育秀盃")
+
+    assert result.returncode == 1
+    assert "海報畫面1：找不到圖片「海報拍照.png」" in result.stdout
+    # 舊的格子圖不是現在的圖片，所以不留著。
+    assert [p.name for p in (complete_project / GRIDS).iterdir()] == ["海報畫面2.png"]
 
 
 Fields = dict[str, str]
@@ -240,7 +478,7 @@ def poster_text(
             預計=planned,
         )
     for picture in (1, 2):
-        for number, place in enumerate(("左上", "右下")[:marks], 1):
+        for number, place in enumerate(("C5 到 H8", "P11 到 W14")[:marks], 1):
             text += section(
                 f"海報畫面{picture}重點{number}",
                 位置=place,
@@ -330,6 +568,98 @@ def test_every_allowed_poster_fits(
     result = run(complete_project, "check", "育秀盃")
 
     assert result.returncode == 0, result.stdout
+
+
+@pytest.mark.parametrize(
+    ("places", "size", "mock", "edge"),
+    [
+        # 格子很小時，框線也變細，中間隔一格的框不會蓋住對方
+        (("M8", "O8"), (900, 1600), "否", 3),
+        # 下面的空位剛好放得下「示意圖」
+        (("F5 到 I12", "O4 到 Z12"), (1600, 900), "是", 2),
+        # 只有一欄寬的框旁邊有比較高的框，連線不會蓋住它
+        (("S12", "T7 到 T15"), (900, 1600), "否", 3),
+        # 連線的中心剛好在另一個框的邊上
+        (("A8 到 R9", "I10 到 I11"), (1200, 1600), "是", 4),
+    ],
+)
+def test_small_screenshots_on_the_fullest_poster_show_the_framed_cells(
+    complete_project: Path,
+    places: tuple[str, str],
+    size: tuple[int, int],
+    mock: str,
+    edge: int,
+) -> None:
+    (complete_project / YUXIU / "海報.md").write_text(poster_text(**TWO_FLOWS), "utf-8")
+    put_marks(complete_project, places * 2, size)
+    for name in PURE:
+        old = f"檔案：{name}.png\n示意圖："
+        edit(complete_project, "圖片說明.md", f"{old}否", f"{old}{mock}")
+    confirm(complete_project, "圖片說明", "海報", "看過海報畫面1", "看過海報畫面2")
+
+    result = run(complete_project, "make", "育秀盃")
+
+    assert result.returncode == 0, result.stdout
+    image = open_output(complete_project, "YS24-0099_海報")
+    assert has_mock_mark(image) == (mock == "是")
+    for color in PURE.values():
+        same = near(image, color, 90)
+        shot = same.getbbox()
+        for place in places:
+            box = box_of(place, shot)
+            assert box[2] - box[0] > 2 * edge + 1, "格子太小，測不到"
+            assert_shows_inside(same, box, place, edge)
+
+
+@pytest.mark.parametrize(
+    ("places", "size", "near_x"),
+    [
+        (("C5 到 J12", "T13 到 U13"), (1200, 1600), 3),
+        # 兩個號碼靠很近，連線是斜的，所以看寬一點
+        (("E4 到 J7", "K5 到 S12"), (1200, 1600), 30),
+        (("B3 到 R13", "S12"), (1600, 900), 3),
+        # 標籤只有一個地方可以放，連線一定會經過那裡
+        (("K1 到 Z11", "K12"), (1200, 1600), 3),
+    ],
+)
+def test_mock_mark_does_not_hide_the_line_to_a_number(
+    complete_project: Path,
+    places: tuple[str, str],
+    size: tuple[int, int],
+    near_x: int,
+) -> None:
+    (complete_project / YUXIU / "海報.md").write_text(poster_text(**TWO_FLOWS), "utf-8")
+    put_marks(complete_project, places * 2, size)
+    for name in PURE:
+        old = f"檔案：{name}.png\n示意圖："
+        edit(complete_project, "圖片說明.md", f"{old}否", f"{old}是")
+    confirm(complete_project, "圖片說明", "海報", "看過海報畫面1", "看過海報畫面2")
+
+    result = run(complete_project, "make", "育秀盃")
+
+    assert result.returncode == 0, result.stdout
+    image = open_output(complete_project, "YS24-0099_海報")
+    assert has_mock_mark(image)
+    lines = near(image, LINE, 90)
+
+    def shown(x: float, top: float, bottom: float) -> float:
+        """從框到圖的邊，有幾成的高度看得到連線。"""
+        if bottom - top < 2:
+            return 1  # 框貼著圖的邊，號碼直接碰到框
+        left, right = round(x - near_x), round(x + near_x)
+        rows = [
+            lines.crop((left, y, right, y + 1)).getbbox()
+            for y in range(round(top), round(bottom))
+        ]
+        return sum(row is not None for row in rows) / len(rows)
+
+    for color in PURE.values():
+        shot = near(image, color, 90).getbbox()
+        for place in places:
+            left, top, right, bottom = box_of(place, shot)
+            x = (left + right) / 2
+            above, below = shown(x, shot[1], top - 15), shown(x, bottom + 15, shot[3])
+            assert max(above, below) > 0.9, (place, above, below)
 
 
 def test_example_in_the_format_guide_is_complete(complete_project: Path) -> None:
@@ -439,7 +769,11 @@ NEW_DECISION = (
         ("圖示：AI", "圖示：機器人", "部分1：圖示不能是「機器人」"),
         ("圖示：AI", "圖示：", "部分1：還沒填「圖示」"),
         ("## 步驟3", "## 步驟5", "步驟3是空的，但是步驟5有內容"),
-        ("位置：左上", "位置：旁邊", "海報畫面1重點1：位置不能是「旁邊」"),
+        ("位置：C5 到 H8", "位置：旁邊", "海報畫面1重點1：位置不能是「旁邊」"),
+        ("位置：C5 到 H8", "位置：左上", "「左上」這種寫法不用了"),
+        ("位置：C5 到 H8", "位置：C5 到 H17", "位置不能是「C5 到 H17」"),
+        ("位置：C5 到 H8", "位置：C0", "位置不能是「C0」"),
+        ("位置：C5 到 H8", "位置：", "海報畫面1重點1：還沒填「位置」"),
         ("做什麼：讀出書背的文字", "顏色：紅色", "不能設定「顏色」"),
         ("做什麼：讀出書背的文字", "字體大小：80", "不能設定「字體大小」"),
         # 架構圖
@@ -489,10 +823,10 @@ NEW_DECISION = (
         (
             "## 海報畫面2重點1",
             (
-                "## 海報畫面1重點2\n位置：左上\n中文：書名\n英文：Title\n預計：否\n\n"
+                "## 海報畫面1重點2\n位置：H8 到 K9\n中文：書名\n英文：Title\n預計：否\n\n"
                 "## 海報畫面2重點1"
             ),
-            "海報畫面1的兩個重點都在「左上」",
+            "海報畫面1的兩個框「C5 到 H8」和「H8 到 K9」疊在一起",
         ),
         ("數字：46/50", "數字：很多", "測試結果：數字不能是「很多」"),
         ("狀態：有試用", "狀態：", "測試結果：還沒填「狀態」"),

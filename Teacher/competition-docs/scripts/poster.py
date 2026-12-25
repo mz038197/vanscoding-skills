@@ -8,6 +8,7 @@ from pathlib import Path
 
 import chrome
 import pictures
+import places
 from markup import script_data
 from palettes import DEFAULT_PALETTE, css_variables
 from PIL import Image
@@ -144,10 +145,14 @@ def _screen(entry: Entry, title: str, ratio: float | None) -> str:
     if not picture or not ratio:
         return f'<div class="screen"><p class="empty">{EMPTY}</p></div>'
     marks = entry.poster.group(f"{title}重點")
-    dots = "".join(
-        f'<span class="number" data-place="{escape(mark.get("位置") or "中")}">'
-        f"{number}</span>"
+    framed = {
+        number: place
         for number, mark in enumerate(marks, 1)
+        if (place := places.parse(mark.get("位置", "")))
+    }
+    frames = "".join(
+        _frame(number, place, [other for other in framed.values() if other != place])
+        for number, place in framed.items()
     )
     captions = "".join(
         f'<div class="mark"><span class="number">{number}</span><div>'
@@ -159,8 +164,23 @@ def _screen(entry: Entry, title: str, ratio: float | None) -> str:
     mock = '<span class="mock">示意圖</span>' if picture.is_mock else ""
     return (
         f'<div class="screen"><div class="shot" data-ratio="{ratio:.5f}">'
-        f'<img src="{_file_name(title)}" alt="">{dots}{mock}</div>'
+        f'<img src="{_file_name(title)}" alt="">{frames}{mock}</div>'
         f'<div class="captions">{captions}</div></div>'
+    )
+
+
+def _frame(number: int, place: places.Place, others: list[places.Place]) -> str:
+    """重點的框和號碼。號碼在圖的哪一邊由 poster.js 決定。"""
+    sides = [side for other in others for side in place.touching_sides(other)]
+    # 相鄰的兩個框共用一條線，才不會蓋住對方的內容。
+    name = " ".join(["frame", *(f"shares-{side}" for side in sides)])
+    across, down = 100 / len(places.COLUMNS), 100 / places.ROWS
+    return (
+        f'<div class="{name}" style="left:{place.left * across:.4f}%;'
+        f"top:{place.top * down:.4f}%;"
+        f"width:{(place.right - place.left) * across:.4f}%;"
+        f'height:{(place.bottom - place.top) * down:.4f}%"></div>'
+        f'<span class="number">{number}</span>'
     )
 
 
