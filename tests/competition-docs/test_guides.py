@@ -190,6 +190,47 @@ def test_rotary_guide_reuses_the_picture_of_the_same_step(
     assert f"- {result} 用{poster} 的檔案。" in rotary_guide()
 
 
+def drawing_guide() -> tuple[str, str, str]:
+    """請學生自己畫架構圖：訊息前面的規則、給學生的訊息，和用育秀盃的圖的那一段。"""
+    part = rotary_guide().split("### 架構圖")[1].split("### 成果圖1")[0]
+    reuse, drawing = part.split("其他情況請學生自己畫。")
+    rule, message = drawing.split("> 現在準備「架構圖」。")
+    return rule, message, reuse
+
+
+# 情況的表格在 VC-594 的留言，一列一個。
+@pytest.mark.parametrize(
+    ("start", "words"),
+    [
+        ("- 3 個以下：", ["橫的一排，由左到右：〈每一個方塊〉"]),
+        (
+            "- 4 個以上：",
+            ["兩排", "第一排由左到右：〈前一半", "第二排在下面，由右到左：〈其他"],
+        ),
+        ("- 4 個以上：", ["單數時第一排多一個"]),
+        ("一排太長時", ["同一個名稱只列一次"]),
+        (
+            "> 1. 〈上面選的那一句〉",
+            ["每個方塊只畫一次", "箭頭畫回同一個方塊", "字要大"],
+        ),
+        ("一排太長時", ["照箭頭裡第一次出現的順序", "放進下面訊息的第 1 點"]),
+        ("> 1. 〈上面選的那一句〉", ["箭頭只照上面的清單畫"]),
+    ],
+)
+def test_rotary_guide_says_how_to_arrange_the_architecture_picture(
+    start: str, words: list[str]
+) -> None:
+    rule, message, _ = drawing_guide()
+    (line,) = [x for x in (rule + message).splitlines() if x.startswith(start)]
+
+    places = [line.find(word) for word in words]
+    assert -1 not in places and places == sorted(places)
+
+
+def test_rotary_guide_does_not_arrange_the_picture_of_yuxiu() -> None:
+    assert not re.search("一排|兩排", drawing_guide()[2])
+
+
 def test_rotary_guide_confirms_every_name_that_the_program_knows(
     new_project: Path,
 ) -> None:
