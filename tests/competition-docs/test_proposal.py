@@ -1,6 +1,8 @@
 """育秀盃的企劃書 PDF、作品說明和檢查。"""
 
+import os
 import re
+import subprocess
 from pathlib import Path
 
 import pymupdf
@@ -675,3 +677,131 @@ def test_old_architecture_picture_is_only_a_reminder(complete_project: Path) -> 
     assert result.returncode == 0, result.stdout
     assert "「## 架構圖」這一段不用了" in result.stdout
     assert "可以刪掉這一段" in result.stdout
+
+
+def fake_chrome(project: Path, message: str, code: int) -> str:
+    """一打開就關掉的 Chrome，和沙箱裡的 Chrome 一樣什麼都不產生。"""
+    if os.name == "nt":
+        program = project / "fake.cmd"
+        program.write_text(f"@echo {message} 1>&2\n@exit /b {code}\n", "ascii")
+    else:
+        program = project / "fake.sh"
+        program.write_text(f"#!/bin/sh\necho '{message}' >&2\nexit {code}\n", "ascii")
+        program.chmod(0o755)
+    return str(program)
+
+
+@pytest.mark.parametrize(
+    ("message", "reason"),
+    [
+        ("FATAL:platform_channel.cc Check failed: (0x5)", "沙箱擋住了 Chrome"),
+        ("FATAL: Operation not permitted", "沙箱擋住了 Chrome"),
+        ("FATAL: something else", "Chrome 一打開就關掉了（結束碼 7）"),
+    ],
+)
+def test_chrome_that_cannot_start_says_why(
+    complete_project: Path, message: str, reason: str
+) -> None:
+    chrome = fake_chrome(complete_project, message, 7)
+
+    result = run(complete_project, "make", "育秀盃", CHROME_PATH=chrome)
+
+    assert result.returncode == 2
+    assert reason in result.stderr
+    assert "在沙箱外面再執行一次" in result.stderr
+    assert "更新" not in result.stderr
+
+
+def test_chrome_that_is_not_allowed_to_run_says_why(complete_project: Path) -> None:
+    chrome = complete_project / "blocked.exe"
+    chrome.write_bytes(b"MZ")
+    if os.name == "nt":
+        # S-1-1-0 是每一個人，(X) 是執行。
+        subprocess.run(
+            ["icacls", str(chrome), "/deny", "*S-1-1-0:(X)"],
+            check=True,
+            capture_output=True,
+        )
+    else:
+        chrome.chmod(0o644)
+
+    result = run(complete_project, "make", "育秀盃", CHROME_PATH=str(chrome))
+
+    assert result.returncode == 2
+    assert "沙箱擋住了 Chrome" in result.stderr
+    assert "在沙箱外面再執行一次" in result.stderr
+    assert "請安裝" not in result.stderr
+
+
+def test_old_chrome_without_output_asks_for_an_update(complete_project: Path) -> None:
+    chrome = fake_chrome(complete_project, "done", 0)
+
+    result = run(complete_project, "make", "育秀盃", CHROME_PATH=chrome)
+
+    assert result.returncode == 2
+    assert "請更新 Google Chrome" in result.stderr
+    assert "沙箱" not in result.stderr
+
+
+def test_blocked_temporary_folder_says_why(complete_project: Path) -> None:
+    # 沙箱裡，Python 剛建立的暫存資料夾也寫不進去。
+    blocked = complete_project / "sitecustomize.py"
+    blocked.write_text(
+        "import os, tempfile\n"
+        "def refuse(*args, **options):\n"
+        "    raise PermissionError(\n"
+        "        13, 'denied', os.path.join(tempfile.gettempdir(), 'tmp1', 'a'))\n"
+        "tempfile.mkdtemp = refuse\n",
+        "utf-8",
+    )
+
+    result = run(complete_project, "make", "育秀盃", PYTHONPATH=str(complete_project))
+
+    assert result.returncode == 2
+    assert "在沙箱外面再執行一次" in result.stderr
+    assert "關掉正在使用它的程式" not in result.stderr
+
+
+def test_curly_quotes_in_english_are_narrow(complete_project: Path) -> None:
+    words = "It’s the student’s “Help Me” button. " + "word " * 114
+    write_confirmed(complete_project, "作品說明_英文", words)
+
+    assert run(complete_project, "make", "育秀盃").returncode == 0
+
+    with pymupdf.open(complete_project / OUTPUT / "YS24-0099_企劃書.pdf") as pdf:
+        spans = [
+            span
+            for page in pdf
+            for block in page.get_text("rawdict")["blocks"]
+            for line in block.get("lines", [])
+            for span in line["spans"]
+        ]
+    quotes = [
+        (char["bbox"][2] - char["bbox"][0]) / span["size"]
+        for span in spans
+        for char in span["chars"]
+        if char["c"] in "’“”"
+    ]
+    assert len(quotes) >= 4
+    # 全形的引號和一個中文字一樣寬，是 1。
+    assert max(quotes) < 0.6
+
+
+@pytest.mark.parametrize("word", ["就能", "才能", "也能", "會"])
+def test_small_words_stay_with_the_next_word(complete_project: Path, word: str) -> None:
+    # 沒有特別處理時，這個字會剛好留在一行的最後。
+    sentence = f"打一句話，{word}看到同類失物"
+    poster = complete_project / YUXIU / "海報.md"
+    text = poster.read_text("utf-8")
+    head, main = text.split("## 主體", 1)
+    main = re.sub("做什麼：.*", f"做什麼：{sentence}", main, count=1)
+    poster.write_text(f"{head}## 主體{main}", "utf-8")
+    confirm(complete_project, "海報")
+
+    assert run(complete_project, "make", "育秀盃").returncode == 0
+
+    with pymupdf.open(complete_project / OUTPUT / "YS24-0099_企劃書.pdf") as pdf:
+        text = "\n".join(page.get_text() for page in pdf)
+    lines = [line.replace("\u200b", "").strip() for line in text.splitlines()]
+    assert sentence not in lines, "這個例子沒有換行，測不到"
+    assert [line for line in lines if f"{word}看到" in line]

@@ -9,6 +9,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from itertools import permutations
 
+import places
 from names import Names
 from textrules import TextRule, name_problems, rule_problems
 from workspace import Problem, parse_fields
@@ -30,7 +31,11 @@ SECOND_FLOW = "第二種流程"
 END = "結束"
 TESTED = "有試用"
 NOT_TESTED = "尚未測試"
-PLACES = ("左上", "上", "右上", "左", "中", "右", "左下", "下", "右下")
+SCREENS = ("海報畫面1", "海報畫面2")
+PLACE_FIX = (
+    f"寫格子，例如「C5 到 H8」，只有一格就寫「C5」。欄是 A 到 Z，列是 1 到 {places.ROWS}。"
+    "執行 grid 育秀盃，請學生看著格子圖說。"
+)
 NUMBER = re.compile(r"\d{1,3}(/\d{1,3}|%)?")
 
 
@@ -76,7 +81,7 @@ STYLE_FIELD = re.compile(
 )
 
 # 長度是照版面訂的：最長的內容和最多的方塊，用最小的字也放得下。
-MARK = Group({"位置": PLACES, "中文": _zh(10), "英文": _en(24), "預計": YES_NO}, 1, 2)
+MARK = Group({"位置": None, "中文": _zh(10), "英文": _en(24), "預計": YES_NO}, 1, 2)
 PART_FIELDS = {
     "圖示": ICONS,
     "中文": _zh(8, may_be_english=True),
@@ -123,8 +128,7 @@ GROUPS = {
         *(0, 2),
         optional=("不行時做", "不行時做英文"),
     ),
-    "海報畫面1重點": MARK,
-    "海報畫面2重點": MARK,
+    **{f"{screen}重點": MARK for screen in SCREENS},
     "技術": Group(
         {"用途": _zh(6), "工具": _zh(8, may_be_english=True), "英文": _en(14)}, 2, 4
     ),
@@ -184,7 +188,7 @@ def parse(text: str, names: Names) -> tuple[Poster, list[Problem]]:
     for name, group in GROUPS.items():
         problems += _group_problems(name, group, sections, names)
     problems += _test_problems(sections.get("測試結果", {}), names)
-    problems += _mark_problems(sections)
+    problems += _mark_problems(sections, names)
     masked = {
         title: {name: names.mask(value) for name, value in fields.items()}
         for title, fields in sections.items()
@@ -314,19 +318,42 @@ def _test_problems(fields: Fields, names: Names) -> list[Problem]:
     return problems
 
 
-def _mark_problems(sections: dict[str, Fields]) -> list[Problem]:
-    problems = []
-    for picture in ("海報畫面1", "海報畫面2"):
-        places = [
-            sections.get(f"{picture}重點{number}", {}).get("位置", "")
-            for number in (1, 2)
+def mark_places(text: str, names: Names) -> dict[str, list[places.Place]]:
+    """每張海報畫面現在的位置，寫錯的不算。其他欄位還沒寫好也可以用。"""
+    sections = parse_fields(text, FILE, TITLES, names.quote)[0]
+    return {
+        screen: [
+            place
+            for title in MARK.titles(f"{screen}重點")
+            if title in sections
+            and (place := places.parse(sections[title].fields.get("位置", "")))
         ]
-        # 不認得的位置在欄位的檢查說過了，那個訊息會藏起名字。
-        if places[0] in PLACES and places[0] == places[1]:
+        for screen in SCREENS
+    }
+
+
+def _mark_problems(sections: dict[str, Fields], names: Names) -> list[Problem]:
+    problems = []
+    for screen in SCREENS:
+        found = []
+        for title in MARK.titles(f"{screen}重點"):
+            value = sections.get(title, {}).get("位置", "")
+            if not value:
+                continue  # 欄位的檢查已經說過
+            if place := places.parse(value):
+                found.append(place)
+                continue
+            old = f"「{value}」這種寫法不用了。" if value in places.OLD_PLACES else ""
             problems.append(
                 _problem(
-                    f"{picture}的兩個重點都在「{places[0]}」",
-                    "兩個圓點會疊在一起。請學生再看一次圖片，選兩個不同的位置，或只留一個重點。",
+                    f"{title}：位置不能是「{names.quote(value)}」", f"{old}{PLACE_FIX}"
+                )
+            )
+        if len(found) == 2 and found[0].overlaps(found[1]):
+            problems.append(
+                _problem(
+                    f"{screen}的兩個框「{found[0]}」和「{found[1]}」疊在一起",
+                    "請學生再看一次格子圖，選兩塊沒有重疊的地方（相鄰可以），或只留一個重點。",
                 )
             )
     return problems
@@ -695,6 +722,7 @@ def template() -> str:
         "字數：中文和標點算 1 個字，英文字母、數字和空格算半個字。英文算字母，空格也算。",
         "可以再加的標題：使用者2～4、部分3～4、兩種流程、連線3～12、步驟4～8、判斷1～2、",
         "海報畫面1重點2、海報畫面2重點2、技術3～4、接下來2～3。",
+        "重點的位置寫格子，例如「C5 到 H8」。格子圖用 grid 育秀盃 產生。",
         "-->",
     ]
     for name, group in GROUPS.items():

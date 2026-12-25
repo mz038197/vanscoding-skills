@@ -7,6 +7,7 @@ from pathlib import Path
 import checklist
 import markup
 import pictures
+import places
 import poster
 import poster_entry
 import proposal
@@ -19,6 +20,7 @@ from yuxiu_entry import (
     MAX_PAGES,
     NAME,
     PICTURE_FIELDS,
+    POSTER_PICTURES,
     SEEN,
     TEXTS,
     WORKS,
@@ -27,6 +29,7 @@ from yuxiu_entry import (
     content_problems,
     is_empty,
     load,
+    poster_screen,
     seen_picture,
 )
 
@@ -42,6 +45,7 @@ TIGHT_FIXES = {
     "全部": "縮短「問題」、「做法」和重點，或少一個步驟、一個部分。",
 }
 CHECKLIST_FILE = "最後的清單.md"
+GRID_FOLDER = "格子圖"
 FILE_ORDER = [
     "企劃書.pdf",
     "作品名稱和說明.txt",
@@ -102,6 +106,48 @@ def confirm(workspace: Workspace, wanted: list[str]) -> int:
 
 def print_problems(problems: list[Problem]) -> None:
     print("\n".join(checklist.numbered(problems)))
+
+
+def grid(workspace: Workspace) -> int:
+    """把海報畫面加上格子，讓學生看著它說重點在哪裡。"""
+    names = Names(workspace.root)
+    folder = workspace.root / NAME / GRID_FOLDER
+    folder.mkdir(exist_ok=True)
+    try:
+        text = read_text(workspace.root / NAME / poster_entry.FILE)
+    except Unreadable:
+        text = ""  # 海報.md 的問題由 check 說。這裡只是少畫框。
+    marks = poster_entry.mark_places(text, names)
+    made, waiting, problems = [], [], []
+    for title in POSTER_PICTURES:
+        target = folder / f"{title}.png"
+        source, is_filled = poster_screen(workspace, title, names)
+        if isinstance(source, Problem):
+            (problems if is_filled else waiting).append(source)
+            target.unlink(missing_ok=True)  # 舊的格子圖不是現在的圖片
+            continue
+        places.draw_grid(source, marks[title]).save(target)
+        now = "、".join(f"「{mark}」" for mark in marks[title])
+        made.append(
+            f"  {names.quote(str(target))}"
+            + (f"\n    紅框是「{poster_entry.FILE}」現在的位置：{now}" if now else "")
+        )
+    if made:
+        print("格子圖做好了，只給學生看位置，不會放進文件：")
+        print("\n".join(made))
+        print(
+            f"欄是 A 到 Z，列是 1 到 {places.ROWS}。請學生打開它，說重點從哪一格到哪一格，"
+            "例如「C5 到 H8」。"
+        )
+    if made and waiting:
+        print("還沒有做的：")
+        print_problems(waiting)
+    elif not made:
+        problems = waiting + problems
+    if problems:
+        print("做不出格子圖：")
+        print_problems(problems)
+    return 1 if problems else 0
 
 
 def build(workspace: Workspace, write: bool) -> int:

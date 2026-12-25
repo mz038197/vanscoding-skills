@@ -182,7 +182,7 @@ def test_a_name_in_two_equal_places_is_not_printed(complete_project: Path) -> No
     edit(
         complete_project,
         "海報.md",
-        "位置：左上\n中文：書名和索書號",
+        "位置：C5 到 H8\n中文：書名和索書號",
         "位置：林小樹旁邊\n中文：書名和索書號",
     )
     edit(

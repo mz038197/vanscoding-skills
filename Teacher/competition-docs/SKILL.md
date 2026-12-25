@@ -1,7 +1,7 @@
 ---
 name: competition-docs
 description: 一步一步引導學生準備育秀盃的比賽文件：讀專案或把想法收成一句話、問 15 題並照學生的回答追問、寫文字、放圖片，產生企劃書 PDF、作品說明、攤位海報和作品圖片。學生說「我要準備育秀盃」、要接著做比賽文件，或要改比賽文件時使用。
-version: "1.4.2"
+version: "1.4.3"
 updated: "2026-12-26"
 ---
 
@@ -36,10 +36,13 @@ updated: "2026-12-26"
 uv run 〈skill 資料夾〉/scripts/competition_docs.py init 育秀盃
 uv run 〈skill 資料夾〉/scripts/competition_docs.py check 育秀盃
 uv run 〈skill 資料夾〉/scripts/competition_docs.py check 育秀盃 --confirm 作品動機
+uv run 〈skill 資料夾〉/scripts/competition_docs.py grid 育秀盃
 uv run 〈skill 資料夾〉/scripts/competition_docs.py make 育秀盃
 ```
 
-下面只寫 `init`、`check`、`check 育秀盃 --confirm` 和 `make`，執行時用上面的整行指令。結束碼 1 是檢查沒通過，不是程式壞掉。結束碼 2 是不能執行，把訊息告訴學生，照訊息處理。
+下面只寫 `init`、`check`、`check 育秀盃 --confirm`、`grid` 和 `make`，執行時用上面的整行指令。結束碼 1 是檢查沒通過，不是程式壞掉。結束碼 2 是不能執行，把訊息告訴學生，照訊息處理。
+
+結束碼 2 的訊息說到「沙箱」時，是 Coding Agent 的執行環境擋住了 Chrome 或暫存的檔案，學生的 Chrome 沒有壞。在沙箱外面再執行一次同一個指令，並先告訴學生：「小程式要用電腦上的 Chrome 做檔案。等一下問你能不能執行時，請選「允許」。」
 
 你的執行環境要先得到同意才能執行 `uv` 時，用上面的整行指令請求，並告訴學生：「接下來會問你能不能執行 competition_docs.py。它是這個 skill 的小程式，可以允許。」
 
