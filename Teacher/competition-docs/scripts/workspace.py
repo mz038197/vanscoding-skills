@@ -11,10 +11,10 @@ from datetime import datetime
 from pathlib import Path
 
 FOLDER_NAME = "比賽文件"
-NAMES_FILE = "名字檔.txt"
 PICTURES = "圖片"
 OUTPUT = "產生的檔案"
 CONFIRMATIONS = "確認紀錄.json"
+GENERATED = "產生紀錄.json"
 
 GITIGNORE_COMMENT = "# 這些檔案有學校和人的名字，不要放進 git"
 GITIGNORE_RULES = ["名字檔*", "*.[pP][pP][tT][xX]"]
@@ -22,6 +22,18 @@ GITIGNORE_RULES = ["名字檔*", "*.[pP][pP][tT][xX]"]
 
 class Stop(Exception):
     """不能繼續執行。訊息直接給學生看。"""
+
+
+class Unreadable(Exception):
+    """一個文字檔讀不出內容。"""
+
+    def __init__(self, what: str, fix: str) -> None:
+        super().__init__(what)
+        self.what = what
+        self.fix = fix
+
+    def at(self, where: str) -> "Problem":
+        return Problem(where, self.what, self.fix)
 
 
 @dataclass(frozen=True)
@@ -44,26 +56,25 @@ class Section:
 
 
 def read_text(path: Path) -> str:
-    """讀 UTF-8 文字檔，並拿掉 <!-- 說明 -->。檔案有問題時丟出 ValueError。"""
+    """讀 UTF-8 文字檔，並拿掉 <!-- 說明 -->。檔案有問題時丟出 Unreadable。"""
     try:
         text = path.read_text("utf-8-sig")
     except FileNotFoundError:
-        raise ValueError("找不到這個檔案") from None
+        raise Unreadable(
+            "找不到這個檔案",
+            "再執行一次 init，它會補回缺少的檔案，不會改掉你寫的內容。",
+        ) from None
     except UnicodeDecodeError:
-        raise ValueError("這個檔案不是 UTF-8 編碼") from None
+        raise Unreadable(
+            "這個檔案不是 UTF-8 編碼", "用編輯器另存新檔，編碼選 UTF-8。"
+        ) from None
     text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
     if "<!--" in text:
-        raise ValueError("說明文字「<!--」後面少了「-->」")
+        raise Unreadable(
+            "說明文字「<!--」後面少了「-->」",
+            "在說明文字的最後補上「-->」，或把說明文字刪掉。",
+        )
     return "\n".join(line.rstrip() for line in text.splitlines()).strip()
-
-
-def read_problem(where: str, error: ValueError) -> Problem:
-    fixes = {
-        "找不到這個檔案": "再執行一次 init，它會補回缺少的檔案，不會蓋掉別的檔案。",
-        "這個檔案不是 UTF-8 編碼": "用編輯器另存新檔，編碼選 UTF-8。",
-        "說明文字「<!--」後面少了「-->」": "在說明文字的最後補上「-->」，或把說明文字刪掉。",
-    }
-    return Problem(where, str(error), fixes[str(error)])
 
 
 def parse_fields(
@@ -116,7 +127,7 @@ def parse_fields(
                 Problem(where, f"{place}欄位「{name}」出現兩次", "只留下一行。")
             )
             continue
-        fields[name] = match[2].strip()
+        fields[name] = match[2].strip().removeprefix("**").removesuffix("**").strip()
     return sections, problems
 
 
@@ -171,7 +182,7 @@ class Workspace:
             records = json.loads(path.read_text("utf-8"))
             if all(isinstance(r["指紋"], str) for r in records.values()):
                 return records
-        except (ValueError, AttributeError, KeyError, TypeError):
+        except (ValueError, AttributeError, KeyError, TypeError, RecursionError):
             pass
         raise Stop(
             f"「{FOLDER_NAME}/{CONFIRMATIONS}」壞掉了，這個檔只能由小程式寫。\n"
@@ -188,12 +199,38 @@ class Workspace:
         now = datetime.now().astimezone().isoformat(timespec="seconds")
         for key, content in contents.items():
             records[key] = {"指紋": fingerprint(content), "確認時間": now}
-        path = self.root / CONFIRMATIONS
-        temporary = path.with_suffix(".tmp")
-        temporary.write_text(
-            json.dumps(records, ensure_ascii=False, indent=2) + "\n", "utf-8"
-        )
-        temporary.replace(path)
+        _write_json(self.root / CONFIRMATIONS, records)
+
+    def write_outputs(self, competition: str, files: dict[str, bytes]) -> list[Path]:
+        """寫入產生的檔案，再刪掉上一次產生的檔案，學生才不會交錯。
+
+        只刪紀錄裡有的檔案，學生自己放的檔案不會動。
+        """
+        folder = self.root / competition / OUTPUT
+        folder.mkdir(exist_ok=True)
+        record = self.root / GENERATED
+        try:
+            generated = dict(json.loads(record.read_text("utf-8")))
+            names = generated.get(competition, [])
+            old = {name for name in names if Path(name).name == name}
+        except (OSError, ValueError, TypeError, RecursionError):
+            generated, old = {}, set()
+        # 先記錄新舊兩邊的檔名。中途停下來時，下一次還是刪得到舊的檔案。
+        _write_json(record, generated | {competition: sorted(old | set(files))})
+        for name, content in files.items():
+            (folder / name).write_bytes(content)
+        for name in old - set(files):
+            (folder / name).unlink(missing_ok=True)
+        _write_json(record, generated | {competition: sorted(files)})
+        return [folder / name for name in files]
+
+
+def _write_json(path: Path, content: object) -> None:
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(
+        json.dumps(content, ensure_ascii=False, indent=2) + "\n", "utf-8"
+    )
+    temporary.replace(path)
 
 
 def fingerprint(content: bytes) -> str:

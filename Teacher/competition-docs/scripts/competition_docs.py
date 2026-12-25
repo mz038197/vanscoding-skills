@@ -9,8 +9,11 @@
 
 import argparse
 import sys
+import warnings
 from pathlib import Path
 from typing import NoReturn
+
+from PIL import Image
 
 sys.dont_write_bytecode = True  # 不在學生的 skill 資料夾裡留下 __pycache__
 
@@ -52,7 +55,7 @@ def init(workspace: Workspace, competition: str) -> int:
         print("新建立的檔案：")
         print("\n".join(f"  {name}" for name in created))
     else:
-        print("檔案都已經有了，沒有改任何內容。")
+        print("檔案都已經有了，你寫的內容沒有改。")
     return 0
 
 
@@ -70,6 +73,8 @@ def main() -> int:
 if __name__ == "__main__":
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
+    # 很大的圖片只是會縮小，不用給學生看 Pillow 的英文警告。
+    warnings.simplefilter("ignore", Image.DecompressionBombWarning)
     try:
         sys.exit(main())
     except Stop as stop:

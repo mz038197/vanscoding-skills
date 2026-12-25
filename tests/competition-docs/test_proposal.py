@@ -229,6 +229,11 @@ def test_confirm_shows_the_text_and_refuses_an_empty_one(
         ("作品名稱_中文", "圖書\n小幫手", "只能寫一行"),
         ("作品名稱_中文", "很長的名稱" * 25, "合計"),
         ("其它競賽", "| 比賽 | 結果 |\n|---|---|", "表格"),
+        ("其它競賽", "參加過*校內*比賽", "斜體"),
+        ("其它競賽", "參加過~~校內~~比賽", "刪除線"),
+        ("作品動機", "字" * 200 + "\n\n" + "ｗｏｒｄ " * 150, "現在 350 字"),
+        ("作品動機", "word " * 250, "要用中文寫"),
+        ("作品名稱_中文", "Library Buddy", "要用中文寫"),
     ],
 )
 def test_text_rules(complete_project: Path, name: str, text: str, message: str) -> None:
@@ -269,6 +274,7 @@ def test_file_that_is_too_large(complete_project: Path) -> None:
         ("檔案：架構圖.png", "檔案：../育秀盃/基本資料.md", "比賽文件/圖片"),
         ("示意圖：是", "示意圖：可能", "示意圖"),
         ("## 作品圖2", "## 作品圖3", "不認得標題「作品圖3」"),
+        ("檔案：作品圖二.png", "檔案：作品圖一.png", "兩張作品圖是同一張"),
     ],
 )
 def test_picture_rules(
@@ -314,8 +320,8 @@ def test_text_is_never_run_as_html(complete_project: Path) -> None:
 
 def test_old_files_do_not_stay_next_to_new_ones(complete_project: Path) -> None:
     run(complete_project, "make", "育秀盃")
-    mine = complete_project / OUTPUT / "我的筆記.txt"
-    mine.write_text("筆記", "utf-8")
+    for name in ("我的筆記.txt", "backup_企劃書.pdf"):
+        (complete_project / OUTPUT / name).write_text("學生自己的檔案", "utf-8")
     edit(complete_project, "基本資料.md", "隊伍名稱：雲朵實驗隊", "隊伍名稱：")
 
     run(complete_project, "make", "育秀盃")
@@ -324,6 +330,7 @@ def test_old_files_do_not_stay_next_to_new_ones(complete_project: Path) -> None:
         "草稿_YS24-0099_企劃書.pdf",
         "草稿_YS24-0099_作品名稱和說明.txt",
         "我的筆記.txt",
+        "backup_企劃書.pdf",
     }
 
 
@@ -356,3 +363,29 @@ def test_chrome_is_missing(complete_project: Path) -> None:
     # 沒有 Chrome 也要先看到其他要改的地方。
     assert "隊伍名稱" in result.stdout
     assert outputs(complete_project) == set()
+
+
+def test_chrome_path_that_cannot_run(complete_project: Path) -> None:
+    broken = complete_project / "chrome.exe"
+    broken.write_text("不是程式", "utf-8")
+
+    result = run(complete_project, "check", "育秀盃", CHROME_PATH=str(broken))
+
+    assert result.returncode == 2
+    assert "請安裝 Google Chrome" in result.stderr
+
+
+def test_common_markdown_habits_still_look_right(complete_project: Path) -> None:
+    edit(
+        complete_project,
+        "基本資料.md",
+        "隊伍名稱：雲朵實驗隊",
+        "- **隊伍名稱**： **雲朵實驗隊**",
+    )
+    edit(complete_project, "文字/執行計劃.md", "### 執行方法", "###執行方法")
+    confirm(complete_project, "執行計劃")
+
+    assert run(complete_project, "make", "育秀盃").returncode == 0
+    text = pdf_text(complete_project / OUTPUT / "YS24-0099_企劃書.pdf")
+    assert "雲朵實驗隊" in text and "執行方法" in text
+    assert "**" not in text and "#" not in text

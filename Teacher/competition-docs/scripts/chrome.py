@@ -9,7 +9,7 @@ from pathlib import Path
 from workspace import Stop
 
 INSTALL = (
-    "找不到 Google Chrome，不能產生檔案。\n"
+    "檢查和產生檔案都要用 Google Chrome。\n"
     "請安裝 Google Chrome（https://www.google.com/chrome/），再執行一次。\n"
     "已經安裝但還是看到這個訊息時，把環境變數 CHROME_PATH 設成 Chrome 執行檔的位置。"
 )
@@ -36,7 +36,7 @@ def find_chrome() -> Path:
     for candidate in candidates:
         if Path(candidate).is_file():
             return Path(candidate)
-    raise Stop(INSTALL)
+    raise Stop(f"找不到 Google Chrome。\n{INSTALL}")
 
 
 def print_pdf(chrome: Path, page: Path, target: Path) -> None:
@@ -61,5 +61,7 @@ def print_pdf(chrome: Path, page: Path, target: Path) -> None:
             )
         except subprocess.TimeoutExpired:
             raise Stop("Chrome 太久沒有回應。請再執行一次。") from None
+        except OSError:
+            raise Stop(f"不能執行 {chrome}。\n{INSTALL}") from None
     if not target.is_file():
         raise Stop("Chrome 沒有產生 PDF。請更新 Google Chrome，再執行一次。")

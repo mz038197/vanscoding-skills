@@ -11,15 +11,16 @@ from workspace import (
     FOLDER_NAME,
     PICTURES,
     Problem,
+    Unreadable,
     Workspace,
     parse_fields,
-    read_problem,
     read_text,
 )
 
 NAME = "育秀盃"
 MAX_BYTES = 5_000_000
 MAX_PAGES = 10
+EMPTY = "（尚未填寫或尚未確認）"
 MAX_DESCRIPTION_WORDS = 500
 
 
@@ -157,8 +158,8 @@ def load(workspace: Workspace) -> tuple[Entry, list[Problem]]:
 def _load_info(folder: Path, entry: Entry) -> list[Problem]:
     try:
         text = read_text(folder / INFO_FILE)
-    except ValueError as error:
-        return [read_problem(INFO_FILE, error)]
+    except Unreadable as error:
+        return [error.at(INFO_FILE)]
     sections, problems = parse_fields(text, INFO_FILE, {"": tuple(INFO_FIXES)})
     fields = sections[""].fields if "" in sections else {}
     for name, fix in INFO_FIXES.items():
@@ -198,9 +199,15 @@ def text_problems(name: str, text: str) -> list[Problem]:
             problems.append(
                 Problem(where, "作品名稱只能寫一行，也不能加記號", "只留下名稱。")
             )
-    if rule.english and markup.has_chinese(text):
-        problems.append(Problem(where, "英文裡有中文", "把中文的部分翻成英文。"))
     count = markup.count_words(text)
+    chinese = markup.count_chinese(text)
+    if rule.english and chinese:
+        problems.append(Problem(where, "英文裡有中文", "把中文的部分翻成英文。"))
+    # 中文的段落裡可以有工具的英文名稱，但是中文至少要有一半。
+    if not rule.english and (not chinese or (rule.maximum and chinese * 2 < count)):
+        problems.append(
+            Problem(where, "這一段要用中文寫", "把英文的部分改成中文，再請學生確認。")
+        )
     if rule.maximum and not rule.minimum <= count <= rule.maximum:
         change = (
             f"再加 {rule.minimum - count} {rule.unit}以上"
@@ -234,8 +241,8 @@ def _load_texts(workspace: Workspace, entry: Entry) -> list[Problem]:
     for name in TEXTS:
         try:
             text = read_text(folder / f"{name}.md")
-        except ValueError as error:
-            problems.append(read_problem(f"文字/{name}.md", error))
+        except Unreadable as error:
+            problems.append(error.at(f"文字/{name}.md"))
             continue
         problems += text_problems(name, text)
         if not text:
@@ -264,8 +271,8 @@ def _load_texts(workspace: Workspace, entry: Entry) -> list[Problem]:
 def _load_pictures(workspace: Workspace, entry: Entry) -> list[Problem]:
     try:
         text = read_text(workspace.root / NAME / PICTURES_FILE)
-    except ValueError as error:
-        return [read_problem(PICTURES_FILE, error)]
+    except Unreadable as error:
+        return [error.at(PICTURES_FILE)]
     sections, problems = parse_fields(text, PICTURES_FILE, PICTURE_FIELDS)
     pictures = {}
     for title, names in PICTURE_FIELDS.items():
@@ -276,6 +283,11 @@ def _load_pictures(workspace: Workspace, entry: Entry) -> list[Problem]:
         problems += found
         if picture:
             pictures[title] = picture
+    works = [pictures[t].path for t in ("作品圖1", "作品圖2") if t in pictures]
+    if len(works) == 2 and works[0] == works[1]:
+        problems.append(
+            Problem(PICTURES_FILE, "兩張作品圖是同一張", "選兩張不一樣的圖片。")
+        )
     if unconfirmed := _confirmation_problem(workspace, "圖片說明", text):
         problems += unconfirmed
     else:
@@ -318,7 +330,10 @@ def _load_picture(
                 image.load()
         except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
             problems.append(
-                problem(f"打不開圖片「{file}」", "換成 PNG 或 JPEG 圖片，再試一次。")
+                problem(
+                    f"打不開圖片「{file}」",
+                    "換成 PNG 或 JPEG 圖片，或換一張比較小的圖片。",
+                )
             )
     if problems:
         return problems, None

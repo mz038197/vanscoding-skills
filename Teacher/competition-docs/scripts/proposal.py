@@ -10,10 +10,10 @@ import chrome
 import markup
 from PIL import Image, ImageOps
 from pypdf import PdfReader
-from yuxiu_entry import DECLARATIONS, MAX_BYTES, PICTURE_FIELDS, Entry, Picture
+from yuxiu_entry import DECLARATIONS, EMPTY, MAX_BYTES, PICTURE_FIELDS, Entry, Picture
 
 STYLE = Path(__file__).parent.parent / "assets/proposal.css"
-EMPTY = '<p class="empty">（尚未填寫或尚未確認）</p>'
+EMPTY_PARAGRAPH = f'<p class="empty">{EMPTY}</p>'
 # 圖片放進 PDF 前先縮小：長邊像素、JPEG 品質。檔案太大時改用下一組。
 PICTURE_SIZES = [(1800, 88), (1400, 75)]
 
@@ -58,10 +58,10 @@ def _html(entry: Entry) -> str:
         return f"<section><h2>{title}</h2>{''.join(parts)}</section>"
 
     def body(name: str) -> str:
-        return markup.to_html(text(name, "")) or EMPTY
+        return markup.to_html(text(name, "")) or EMPTY_PARAGRAPH
 
     def value(content: str | None) -> str:
-        return escape(content) if content else "（尚未填寫或尚未確認）"
+        return escape(content) if content else EMPTY
 
     info = entry.info
     declaration = "".join(
@@ -121,5 +121,5 @@ def _figures(pictures: Mapping[str, Picture], titles: list[str], style: str) -> 
         if (picture := pictures.get(title))
     ]
     if not figures:
-        return '<p class="empty">（圖片尚未填寫或尚未確認）</p>'
+        return EMPTY_PARAGRAPH
     return f'<div class="figures {style}">{"".join(figures)}</div>'

@@ -1,6 +1,7 @@
 """學生文字的記號：段落、### 小標題、清單和 **粗體**。算字數和變成 HTML 都用同一份解析。"""
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from html import escape
 
@@ -11,6 +12,9 @@ UNSUPPORTED = {
     r"!?\[[^\]\n]*\]\(": "連結或圖片",
     r"^\s*>": "引用記號「>」",
     r"^\s*([-*_])(\s*\1){2,}\s*$": "分隔線",
+    r"(?<![0-9A-Za-z*])\*(?![\s*])[^*\n]*[^\s*]\*(?!\*)": "斜體記號「*」",
+    r"(?<![0-9A-Za-z_])__[^_\n]+__": "底線記號「__」",
+    r"~~[^~\n]+~~": "刪除線記號「~~」",
 }
 
 # 中文一個字（包含注音）算 1，英文一個單字或一個數字算 1。標點不算。
@@ -41,7 +45,7 @@ def parse(text: str) -> list[Block]:
         line = line.strip()
         if not line:
             end_paragraph()
-        elif match := re.match(r"#+\s+(.+)$", line):
+        elif match := re.match(r"(?:#\s|##+)\s*(.+)$", line):
             end_paragraph()
             blocks.append(Block("heading", match[1]))
         elif match := re.match(r"[-*+•]\s+(.+)$", line):
@@ -69,11 +73,15 @@ def unsupported(text: str) -> list[str]:
 
 
 def count_words(text: str) -> int:
-    return sum(len(WORD.findall(_plain(block.text))) for block in parse(text))
+    # 全形的英文和數字先變成半形，才算得到。
+    return sum(
+        len(WORD.findall(unicodedata.normalize("NFKC", _plain(block.text))))
+        for block in parse(text)
+    )
 
 
-def has_chinese(text: str) -> bool:
-    return bool(CHINESE.search(text))
+def count_chinese(text: str) -> int:
+    return len(CHINESE.findall(text))
 
 
 def to_plain(text: str) -> str:

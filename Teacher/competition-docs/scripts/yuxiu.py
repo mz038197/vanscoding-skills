@@ -1,13 +1,13 @@
 """育秀盃的三個功能裡和比賽有關的部分：確認文字、檢查和產生檔案。"""
 
-import re
 import tempfile
 from pathlib import Path
 
 import markup
 import proposal
-from workspace import OUTPUT, Problem, Stop, Workspace, read_problem, read_text
+from workspace import Problem, Stop, Unreadable, Workspace, read_text
 from yuxiu_entry import (
+    EMPTY,
     MAX_BYTES,
     MAX_PAGES,
     NAME,
@@ -32,8 +32,8 @@ def confirm(workspace: Workspace, names: list[str]) -> int:
     for name in names:
         try:
             text = read_text(workspace.root / NAME / files[name])
-        except ValueError as error:
-            problems.append(read_problem(files[name], error))
+        except Unreadable as error:
+            problems.append(error.at(files[name]))
             continue
         if not text:
             problems += [
@@ -104,31 +104,23 @@ def build(workspace: Workspace, write: bool) -> int:
 
 
 def _website_text(entry: Entry) -> str:
-    empty = "（尚未填寫或尚未確認）"
     parts = []
     for name in ("作品名稱_中文", "作品名稱_英文", "作品說明_中文", "作品說明_英文"):
-        text = markup.to_plain(entry.texts.get(name, "")) or empty
+        text = markup.to_plain(entry.texts.get(name, "")) or EMPTY
         parts.append(f"【{TEXTS[name].label}】\n{text}\n")
     return "\n".join(parts)
 
 
 def _write_files(workspace: Workspace, entry: Entry, pdf: Path, is_draft: bool) -> None:
-    folder = workspace.root / NAME / OUTPUT
-    folder.mkdir(exist_ok=True)
     number = entry.info.get("競賽編號")
     prefix = ("草稿_" if is_draft else "") + (f"{number}_" if number else "")
-    contents = {
-        "企劃書.pdf": pdf.read_bytes(),
-        "作品名稱和說明.txt": _website_text(entry).encode(),
-    }
-    print("產生的草稿，還不能交件：" if is_draft else "產生的檔案：")
-    for name, content in contents.items():
-        (folder / (prefix + name)).write_bytes(content)
-        print(f"  {folder / (prefix + name)}")
-    # 刪掉上一次產生的檔案，學生才不會交錯。只刪小程式自己取的檔名。
-    old = re.compile(
-        r"(草稿_)?([A-Za-z0-9_-]+_)?(" + "|".join(map(re.escape, contents)) + ")"
+    paths = workspace.write_outputs(
+        NAME,
+        {
+            f"{prefix}企劃書.pdf": pdf.read_bytes(),
+            f"{prefix}作品名稱和說明.txt": _website_text(entry).encode(),
+        },
     )
-    for path in folder.iterdir():
-        if old.fullmatch(path.name) and path.name not in {prefix + n for n in contents}:
-            path.unlink()
+    print("產生的草稿，還不能交件：" if is_draft else "產生的檔案：")
+    for path in paths:
+        print(f"  {path}")
