@@ -264,5 +264,4 @@ def test_grid_is_only_for_the_other_poster(rotary_project: Path) -> None:
     result = run(rotary_project, "grid", "扶輪盃")
 
     assert result.returncode == 2
-    assert "育秀盃" in result.stderr
-    assert "Traceback" not in result.stderr
+    assert "grid 只給育秀盃用" in result.stderr

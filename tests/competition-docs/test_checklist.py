@@ -45,6 +45,33 @@ def test_pictures_must_be_seen_again_after_they_change(complete_project: Path) -
     assert run(complete_project, "check", "育秀盃").returncode == 0
 
 
+@pytest.mark.parametrize("was_seen", [True, False])
+@pytest.mark.parametrize(
+    ("title", "file", "look"),
+    [
+        ("畫面1", "拍照畫面", "也看「說明」和「示意圖」還對不對"),
+        ("作品圖1", "作品圖一", "也看「說明」和「示意圖」還對不對"),
+        (
+            "海報畫面1",
+            "海報拍照",
+            "也看「示意圖」還對不對，再用 grid 看「海報.md」的重點",
+        ),
+    ],
+)
+def test_a_changed_picture_needs_its_details_again(
+    complete_project: Path, title: str, file: str, look: str, was_seen: bool
+) -> None:
+    if not was_seen:
+        (complete_project / "比賽文件/確認紀錄.json").unlink()
+    draw_picture(complete_project / f"比賽文件/圖片/{file}.png", (900, 1600), "#123456")
+
+    lines = run(complete_project, "check", "育秀盃").stdout.splitlines()
+
+    what = "確認以後又換過圖片" if was_seen else "學生還沒確認看過這張圖片"
+    (place,) = [i for i, line in enumerate(lines) if f"] {title}：{what}" in line]
+    assert look in "".join(lines[place : place + 2])
+
+
 def test_another_file_for_the_same_place_must_be_seen(complete_project: Path) -> None:
     draw_picture(complete_project / "比賽文件/圖片/新畫面.png", (900, 1600), "#123456")
     edit(complete_project, "圖片說明.md", "拍照畫面.png", "新畫面.png")

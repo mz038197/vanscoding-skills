@@ -69,6 +69,14 @@ def test_new_poster_picture_asks_for_the_places_again() -> None:
         assert words in line
 
 
+def test_new_picture_asks_for_the_caption_and_the_mock_mark_again() -> None:
+    text = (SKILL / "references/yuxiu-pictures.md").read_text("utf-8")
+    (line,) = [line for line in text.splitlines() if line.startswith("換過圖片以後")]
+
+    for words in ("「說明」", "「示意圖」", "真的截圖", "再確認 `圖片說明`"):
+        assert words in line
+
+
 def test_student_points_at_cells_and_sees_the_frame() -> None:
     text = (SKILL / "references/yuxiu-pictures.md").read_text("utf-8")
     text = text[text.index("### 海報畫面1、海報畫面2") : text.index("## 確認說明文字")]
@@ -163,6 +171,23 @@ def test_rotary_guide_has_the_pictures_of_the_program(new_project: Path) -> None
 
     assert rows == re.findall(r"^## (.+)$", template, re.MULTILINE)
     assert "30 字內。" in template and "說明 30 字內" in rotary_guide()
+
+
+@pytest.mark.parametrize(
+    ("result", "poster", "step"),
+    [
+        ("成果圖1", "海報畫面2", "使用者看到 AI 的結果的那一步"),
+        ("成果圖2", "海報畫面1", "使用者給作品東西的那一步"),
+    ],
+)
+def test_rotary_guide_reuses_the_picture_of_the_same_step(
+    result: str, poster: str, step: str
+) -> None:
+    yuxiu_guide = (SKILL / "references/yuxiu-pictures.md").read_text("utf-8")
+
+    assert re.search(rf"^\| {result} \|.*{step}", rotary_guide(), re.MULTILINE)
+    assert re.search(rf"^\| {poster} \| {step}", yuxiu_guide, re.MULTILINE)
+    assert f"- {result} 用{poster} 的檔案。" in rotary_guide()
 
 
 def test_rotary_guide_confirms_every_name_that_the_program_knows(

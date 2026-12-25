@@ -81,7 +81,8 @@ def name_problems(names: Names, where: str, text: str, part: str = "") -> list[P
         Problem(
             where,
             f"{place}有名字檔裡的名字",
-            "學生自己改這一段，換成不寫名字的說法，例如「我們學校」。",
+            "學生自己改這一段，換成不寫名字的說法，例如「我們學校」。"
+            "如果是一般的詞剛好包含名字，也換一個說法。",
         )
         for place in places
     ]

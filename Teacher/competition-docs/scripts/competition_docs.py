@@ -33,7 +33,7 @@ USAGE = """\
   uv run <這個小程式> check 育秀盃 --confirm 作品動機  學生看過並同意後，記錄這段文字已確認
   uv run <這個小程式> grid 育秀盃                      海報畫面加上格子，讓學生說重點的位置
   uv run <這個小程式> make 育秀盃                      產生檔案
-扶輪盃時，把「育秀盃」換成「扶輪盃」。可以確認的名稱不一樣，例如「研究題目」。"""
+扶輪盃時，把「育秀盃」換成「扶輪盃」。grid 只給育秀盃用。可以確認的名稱不一樣，例如「研究題目」。"""
 COMPETITIONS = {yuxiu_entry.NAME: yuxiu, rotary_entry.NAME: rotary}
 
 
