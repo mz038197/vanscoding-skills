@@ -197,7 +197,7 @@ Seabreeze High School
 
 - 只寫一個數字的是最多幾個。中文和標點算 1 個字，英文字母、數字和空格算半個字。英文算字母，空格也算。
 - 每一個欄位寫一行，不加編號和記號。用不到的標題整段刪掉。
-- 預計：還沒做好就填「是」，做好了填「否」。小程式會畫成虛線並加「預計」，所以中文和英文裡不用再寫「預計」。全部都還沒做好時，圖的標題會寫「全部預計」。
+- 預計：還沒做好就填「是」，做好了填「否」。小程式會畫成虛線並加「預計」，所以這些標題的中文和英文裡不用再寫「預計」。`一句話介紹` 和 `做法` 沒有這個欄位，還沒做好的事要在字裡寫「預計」，英文寫 will 或 planned。全部都還沒做好時，圖的標題會寫「全部預計」。
 - 作品名稱用 `文字/作品名稱_中文` 和 `作品名稱_英文`，不用再寫。不寫隊伍名稱。
 - 內容少時字會變大，內容多時字會變小。縮到最小還是放不下時，檢查會說是哪一區，和要縮短什麼。
 
@@ -257,8 +257,8 @@ Seabreeze High School
 英文：Four of my six mistakes were sign errors. Two hours of rewriting did not help.
 
 ## 做法
-中文：AI 看懂手寫的算式，把錯題分成幾種原因，再出同類型的題目
-英文：AI reads the handwriting, sorts mistakes by cause and gives similar problems.
+中文：AI 看懂手寫的算式，把錯題分成幾種原因，預計再出同類型的題目
+英文：AI reads the handwriting and sorts mistakes by cause. It will give similar problems.
 
 ## 使用者1
 中文：高一學生

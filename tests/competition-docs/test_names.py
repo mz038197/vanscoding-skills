@@ -178,6 +178,26 @@ def test_messages_that_quote_the_student_hide_names(complete_project: Path) -> N
         assert f"{HIDDEN}{number}" in text
 
 
+def test_a_name_in_two_equal_places_is_not_printed(complete_project: Path) -> None:
+    edit(
+        complete_project,
+        "海報.md",
+        "位置：左上\n中文：書名和索書號",
+        "位置：林小樹旁邊\n中文：書名和索書號",
+    )
+    edit(
+        complete_project,
+        "海報.md",
+        "## 海報畫面2重點1",
+        "## 海報畫面1重點2\n位置：林小樹旁邊\n中文：書名\n英文：Title\n預計：否\n\n## 海報畫面2重點1",
+    )
+
+    checked = run(complete_project, "check", "育秀盃")
+
+    assert "海報畫面1重點2：位置不能是" in checked.stdout
+    assert "林小樹" not in checked.stdout
+
+
 def test_a_project_folder_with_a_name_is_not_printed(complete_project: Path) -> None:
     folder = complete_project.with_name("林小樹的專案")
     complete_project.rename(folder)

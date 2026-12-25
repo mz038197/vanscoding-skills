@@ -321,7 +321,8 @@ def _mark_problems(sections: dict[str, Fields]) -> list[Problem]:
             sections.get(f"{picture}重點{number}", {}).get("位置", "")
             for number in (1, 2)
         ]
-        if places[0] and places[0] == places[1]:
+        # 不認得的位置在欄位的檢查說過了，那個訊息會藏起名字。
+        if places[0] in PLACES and places[0] == places[1]:
             problems.append(
                 _problem(
                     f"{picture}的兩個重點都在「{places[0]}」",
@@ -364,7 +365,8 @@ def _architecture(poster: Poster, names: Names) -> tuple[dict | None, list[Probl
                     "換成兩個不同的名稱。",
                 )
             )
-        by_name.setdefault(name, title)
+        if name:
+            by_name.setdefault(name, title)
     if problems:
         return None, problems
 

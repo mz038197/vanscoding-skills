@@ -510,6 +510,30 @@ def test_poster_rules(complete_project: Path, old: str, new: str, message: str) 
     assert message in result.stdout
 
 
+def test_full_width_slash_in_the_score_looks_the_same(complete_project: Path) -> None:
+    def poster() -> bytes:
+        assert run(complete_project, "make", "育秀盃").returncode == 0
+        return (complete_project / OUTPUT / "YS24-0099_海報.jpg").read_bytes()
+
+    first = poster()
+    edit(complete_project, "海報.md", "數字：46/50", "數字：４６／５０")
+    confirm(complete_project, "海報")
+
+    assert poster() == first
+
+
+def test_blank_link_is_not_drawn_to_a_part_without_a_name(
+    complete_project: Path,
+) -> None:
+    edit(complete_project, "海報.md", "中文：館藏清單", "中文：")
+    edit(complete_project, "海報.md", "到：館藏清單", "到：")
+    edit(complete_project, "海報.md", "從：館藏清單", "從：")
+
+    result = run(complete_project, "check", "育秀盃", "--confirm", "海報")
+
+    assert "部分2「」沒有連線" in result.stdout
+
+
 def test_unknown_icon_lists_the_names(complete_project: Path) -> None:
     edit(complete_project, "海報.md", "圖示：AI", "圖示：LINE")
 

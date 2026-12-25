@@ -2,6 +2,7 @@
 
 import re
 import tempfile
+import unicodedata
 from html import escape
 from pathlib import Path
 
@@ -202,7 +203,10 @@ def _result(entry: Entry) -> str:
                 f'<p class="en" lang="en">Planned: {escape(english)}</p>'
             )
     else:
-        number, slash, total = fields.get("數字", "").partition("/")
+        number, slash, total = (
+            # 檢查接受全形的數字和「／」，所以這裡也要換成半形。
+            unicodedata.normalize("NFKC", fields.get("數字", "")).partition("/")
+        )
         score = (
             f"<strong>{escape(number)}"
             + (f"<small>/{escape(total)}</small>" if slash else "")

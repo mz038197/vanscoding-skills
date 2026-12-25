@@ -214,7 +214,7 @@ vanscoding-skills/                     # Monorepo 根目錄
    ```
 
 3. 用 Coding Agent 打開同一個資料夾，說：「用 competition-docs 這個 skill，我要準備育秀盃」。
-4. Coding Agent 找不到這個 skill 時，把它關掉再打開，再說一次。還是找不到時，改說：「讀 .agents/skills/competition-docs/SKILL.md，我要準備育秀盃」。只裝給 Claude Code 時，把 `.agents` 換成 `.claude`。
+4. Coding Agent 找不到這個 skill 時，把它關掉再打開，再說一次。還是找不到時，改說：「讀 .agents/skills/competition-docs/SKILL.md，我要準備育秀盃」。專案裡沒有 `.agents/skills/competition-docs` 時，把 `.agents` 換成 `.claude`。
 5. Coding Agent 可能會問能不能執行 `competition_docs.py`（例如要在沙箱外執行 `uv`）。這是 skill 的小程式，可以允許。
 
 要更新時，在同一個資料夾執行 `npx skills update competition-docs -p`。`比賽文件/` 裡的內容不會改。
@@ -669,7 +669,7 @@ The computer needs [Node.js](https://nodejs.org/) (the install command `npx` use
    ```
 
 3. Open the same folder with the coding agent and say: 「用 competition-docs 這個 skill，我要準備育秀盃」.
-4. If the coding agent does not find the skill, close it, open it again and say the sentence again. If it still does not find the skill, say: 「讀 .agents/skills/competition-docs/SKILL.md，我要準備育秀盃」. If you installed it only for Claude Code, change `.agents` to `.claude`.
+4. If the coding agent does not find the skill, close it, open it again and say the sentence again. If it still does not find the skill, say: 「讀 .agents/skills/competition-docs/SKILL.md，我要準備育秀盃」. If the project has no `.agents/skills/competition-docs`, change `.agents` to `.claude`.
 5. The coding agent can ask for permission to run `competition_docs.py`. For example, it can ask to run `uv` outside its sandbox. This is the program of the skill, and you can allow it.
 
 To update the skill, run `npx skills update competition-docs -p` in the same folder. It does not change the content of `比賽文件/`.
