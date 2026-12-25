@@ -170,10 +170,13 @@ class Workspace:
                 f"請先到專案的資料夾，再執行 init {competition}。"
             )
 
-    def create(self, competition: str, templates: dict[str, str]) -> list[str]:
+    def create(
+        self, competition: str, templates: dict[str, str], has_outputs: bool = True
+    ) -> list[str]:
         """建立資料夾，只寫還沒有的檔案。回傳新建立的檔案。
 
         templates 是這個比賽的檔案，檔名從「比賽文件」開始算。
+        has_outputs 是 False 時，這個比賽沒有「產生的檔案」資料夾。
         """
         shared = {
             name: (ASSETS / asset).read_text("utf-8")
@@ -181,7 +184,10 @@ class Workspace:
         }
         if self.root.exists() and not self.root.is_dir():
             raise Stop(f"已經有一個檔案叫「{FOLDER_NAME}」。請先把它改名，再執行一次。")
-        for folder in (self.root / PICTURES, self.root / competition / OUTPUT):
+        folders = [self.root / PICTURES]
+        if has_outputs:
+            folders.append(self.root / competition / OUTPUT)
+        for folder in folders:
             folder.mkdir(parents=True, exist_ok=True)
         self._protect_names()
         created = []
@@ -287,3 +293,15 @@ def _write_json(path: Path, content: object) -> None:
 
 def fingerprint(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
+
+
+def confirmation_problem(
+    workspace: Workspace, competition: str, name: str, file: str, text: str
+) -> list[Problem]:
+    """學生確認過這個檔案的內容了嗎？name 是 --confirm 用的名稱。"""
+    confirmed = workspace.is_confirmed(f"{competition}/{file}", text.encode())
+    if confirmed:
+        return []
+    what = "學生還沒確認" if confirmed is None else "確認以後又改過"
+    fix = f"請學生看過，同意後執行 check {competition} --confirm {name}。"
+    return [Problem(file, what, fix)]

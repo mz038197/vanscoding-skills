@@ -1,6 +1,6 @@
 """在 repo 的根目錄執行（電腦要有 Chrome）：
 
-uv run --no-project --with pytest --with pillow --with pymupdf pytest tests/competition-docs
+uv run --no-project --with pytest --with pillow --with pymupdf --with python-pptx pytest tests/competition-docs
 """
 
 import shutil
