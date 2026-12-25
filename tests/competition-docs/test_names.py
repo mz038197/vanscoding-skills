@@ -116,7 +116,7 @@ def test_every_text_is_checked_and_no_name_is_printed(complete_project: Path) ->
     edit(complete_project, "基本資料.md", "雲朵實驗隊", "林小樹和朋友")
     edit(complete_project, "圖片說明.md", "三個主要畫面", "林小樹畫的畫面")
     edit(complete_project, "海報.md", "用手機拍下書背", "林小樹拍下書背")
-    edit(complete_project, "海報.md", "Follow the map to", "Ian Moss walks to")
+    edit(complete_project, "海報.md", "See the shelf", "Ian Moss walks")
     for name in ("作品名稱_中文", "作品說明_中文", "作品動機", "執行計劃"):
         path = complete_project / YUXIU / f"文字/{name}.md"
         path.write_text("林小樹" + path.read_text("utf-8"), "utf-8")
@@ -162,8 +162,8 @@ def test_messages_that_quote_the_student_hide_names(complete_project: Path) -> N
     edit(complete_project, "基本資料.md", "競賽編號：YS24-0099", "競賽編號：林小樹1")
     edit(complete_project, "基本資料.md", "舊作聲明：未使用", "舊作聲明：林小樹2")
     edit(complete_project, "基本資料.md", "配色：晴空", "配色：林小樹3\n林小樹4")
-    edit(complete_project, "海報.md", "## 亮點3", "## 林 小樹5")
-    edit(complete_project, "圖片說明.md", "架構圖.png", "林小樹6.png")
+    edit(complete_project, "海報.md", "## 接下來2", "## 林 小樹5")
+    edit(complete_project, "圖片說明.md", "海報拍照.png", "林小樹6.png")
     edit(complete_project, "圖片說明.md", "地圖畫面.png", "林小樹7.png")
     edit(complete_project, "圖片說明.md", "示意圖：否", "示意圖：林小樹8")
     (complete_project / "比賽文件/圖片/林小樹7.png").write_text("不是圖片", "utf-8")
@@ -257,6 +257,10 @@ def test_nothing_is_quoted_when_the_names_file_cannot_be_read(
     (complete_project / NAMES_FILE).write_bytes("林小樹".encode("cp950"))
     edit(complete_project, "基本資料.md", "配色：晴空", "配色：林小樹")
     edit(complete_project, "文字/其它競賽.md", "無", "林小樹參加過")
+    # 連線和判斷的訊息也會引用部分的名稱。
+    edit(complete_project, "海報.md", "中文：館藏清單", "中文：林小樹清單")
+    edit(complete_project, "海報.md", "到：館藏清單", "到：林小樹")
+    edit(complete_project, "海報.md", "接在：步驟2", "接在：林小樹")
 
     checked = run(complete_project, "check", "育秀盃")
     confirmed = run(complete_project, "check", "育秀盃", "--confirm", "其它競賽")

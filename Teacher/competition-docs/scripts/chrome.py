@@ -39,11 +39,19 @@ def find_chrome() -> Path:
     raise Stop(f"找不到 Google Chrome。\n{INSTALL}")
 
 
-def print_pdf(chrome: Path, page: Path, target: Path) -> None:
+def print_pdf(chrome: Path, page: Path, target: Path) -> str:
+    """把網頁印成 PDF。回傳網頁執行完的 HTML。"""
     # 頁首和頁尾會印出檔案位置，裡面可能有學生的帳號名稱。
-    _run(chrome, page, "--no-pdf-header-footer", f"--print-to-pdf={target}")
+    dom = _run(
+        chrome,
+        page,
+        "--no-pdf-header-footer",
+        "--dump-dom",
+        f"--print-to-pdf={target}",
+    )
     if not target.is_file():
         raise Stop("Chrome 沒有產生 PDF。請更新 Google Chrome，再執行一次。")
+    return dom
 
 
 def take_screenshot(

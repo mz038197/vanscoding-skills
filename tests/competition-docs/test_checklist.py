@@ -59,7 +59,10 @@ def test_text_confirmation_does_not_confirm_pictures(complete_project: Path) -> 
 
     result = run(complete_project, "check", "育秀盃")
 
-    for title in ("架構圖", "畫面1", "畫面2", "作品圖1", "作品圖2"):
+    for title in (
+        *("畫面1", "畫面2", "作品圖1", "作品圖2"),
+        *("海報畫面1", "海報畫面2"),
+    ):
         assert f"{title}：學生還沒確認看過這張圖片" in result.stdout
 
 

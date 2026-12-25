@@ -1,5 +1,6 @@
 """育秀盃企劃書的版面。所有學生的企劃書都用同一個版面。"""
 
+import re
 import shutil
 import tempfile
 from collections.abc import Mapping
@@ -9,7 +10,9 @@ from pathlib import Path
 import chrome
 import markup
 import pictures
+from palettes import DEFAULT_PALETTE, css_variables
 from pypdf import PdfReader
+from workspace import Stop
 from yuxiu_entry import (
     DECLARATIONS,
     EMPTY,
@@ -20,14 +23,17 @@ from yuxiu_entry import (
     Picture,
 )
 
-STYLE = Path(__file__).parent.parent / "assets/proposal.css"
+ASSETS = Path(__file__).parent.parent / "assets"
 EMPTY_PARAGRAPH = f'<p class="empty">{EMPTY}</p>'
 # 圖片放進 PDF 前先縮小：長邊像素、JPEG 品質。檔案太大時改用下一組。
 PICTURE_SIZES = [(1800, 88), (1400, 75)]
 
 
-def make_pdf(entry: Entry, works: Mapping[str, Path], target: Path) -> int:
-    """產生企劃書，回傳頁數。works 是排好的作品圖片，和另外上傳的相同。"""
+def make_pdf(entry: Entry, works: Mapping[str, Path], target: Path) -> tuple[int, bool]:
+    """產生企劃書，回傳頁數和「架構圖是不是放得下」。
+
+    works 是排好的作品圖片，和另外上傳的相同。
+    """
     browser = chrome.find_chrome()
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name)
@@ -43,11 +49,14 @@ def make_pdf(entry: Entry, works: Mapping[str, Path], target: Path) -> int:
                     quality,
                 )
             printed.unlink(missing_ok=True)
-            chrome.print_pdf(browser, page, printed)
+            dom = chrome.print_pdf(browser, page, printed)
             if printed.stat().st_size < MAX_BYTES:
                 break
         shutil.copyfile(printed, target)
-    return len(PdfReader(target).pages)
+    fits = re.search(r'<html[^>]*\bdata-fits="(yes|no)"', dom)
+    if not fits:
+        raise Stop("Chrome 沒有排好企劃書。請更新 Google Chrome，再執行一次。")
+    return len(PdfReader(target).pages), fits[1] == "yes"
 
 
 def _shrink(source: Path, target: Path, side: int, quality: int) -> None:
@@ -73,6 +82,15 @@ def _html(entry: Entry) -> str:
         return escape(content) if content else EMPTY
 
     info = entry.info
+    styles, *scripts = (
+        "\n".join((ASSETS / file).read_text("utf-8") for file in files)
+        for files in (
+            ("proposal.css", "diagram.css"),
+            ("diagram.js",),
+            ("proposal.js",),
+        )
+    )
+    data = markup.script_data(entry.poster.architecture)
     declaration = "".join(
         f"<p>{'■' if info.get('舊作聲明') == choice else '□'} {sentence}</p>"
         for choice, sentence in DECLARATIONS.items()
@@ -83,7 +101,8 @@ def _html(entry: Entry) -> str:
 <head>
 <meta charset="utf-8">
 <title>{escape(name or "作品")} 企劃書</title>
-<style>{STYLE.read_text("utf-8")}</style>
+<style>:root{{{css_variables(info.get("配色", DEFAULT_PALETTE))}}}
+{styles}</style>
 </head>
 <body>
 <header>
@@ -109,16 +128,32 @@ def _html(entry: Entry) -> str:
         chapter(
             "功能介紹、系統架構、操作介面、規格說明",
             body("功能介紹"),
-            _figures(entry.pictures, ["架構圖"], "wide"),
+            _architecture(entry),
             _figures(entry.pictures, ["畫面1", "畫面2", "畫面3"], "screens"),
         )
     }
 {chapter("預期結果、用途、影響、效益", body("預期結果"))}
 {chapter("作品圖", _figures(entry.pictures, list(WORKS), "wide"))}
 {chapter("參與其它競賽、修改舊作說明", body("其它競賽"), declaration)}
+<script type="application/json" id="data">{data}</script>
+<script>{scripts[0]}</script>
+<script>{scripts[1]}</script>
 </body>
 </html>
 """
+
+
+def _architecture(entry: Entry) -> str:
+    """架構圖由 proposal.js 畫，資料和海報的一樣。圖說是固定的字。"""
+    architecture = entry.poster.architecture
+    if not architecture:
+        return f'<p class="empty">系統架構圖{EMPTY}</p>'
+    note = "，全部都是預計" if architecture["allPlanned"] else ""
+    return (
+        '<figure class="architecture"><div class="frame"><div class="drawing">'
+        '<div class="diagram"></div></div></div>'
+        f"<figcaption>系統架構圖（號碼是主流程的順序{note}）</figcaption></figure>"
+    )
 
 
 def _figures(entries: Mapping[str, Picture], titles: list[str], style: str) -> str:

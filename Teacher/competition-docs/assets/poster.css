@@ -1,5 +1,5 @@
-/* A3 直式，300dpi：1px 就是成品的 1 個像素。12pt = 50px。
-   --s 由 poster.js 決定：文字多就小一點，文字少就大一點。 */
+/* A3 直式，300dpi：1px 就是成品的 1 個像素。決賽會縮成 A4，所以最小的字是 50px 以上。
+   --t 由 poster.js 決定：內容少是 1，內容多時往 0 變小。 */
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { background: var(--paper); }
 
@@ -9,137 +9,69 @@ main {
   width: 3508px;
   height: 4961px;
   overflow: hidden;
-  display: grid;
   background: var(--paper);
   color: var(--ink);
-  font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", sans-serif;
+  /* Windows、Mac 和 Linux 的繁體中文字體。版面照量到的大小排，不靠哪一種字體的寬度。 */
+  font-family: "Microsoft JhengHei", "PingFang TC", "Heiti TC", "Noto Sans TC", "Noto Sans CJK TC", sans-serif;
   line-break: strict;
   overflow-wrap: anywhere;
-  --side: 200px;
 }
-main > * { position: relative; min-width: 0; }
+main > * { position: absolute; left: 180px; width: 3148px; }
 
-.zh, .en { display: block; text-wrap: pretty; }
-/* 只在詞和詞中間換行。詞的位置由 poster.js 標。 */
-.zh, h1 { word-break: keep-all; }
-.zh { font-weight: 700; line-height: 1.36; }
-.en { font-weight: 400; line-height: 1.32; overflow-wrap: break-word; }
+.zh, .en { display: block; }
+.zh { font-weight: 700; line-height: 1.32; word-break: keep-all; text-wrap: balance; }
+.en { font-weight: 400; line-height: 1.24; overflow-wrap: break-word; text-wrap: balance; }
+.empty { font-size: 72px; padding: 60px 0; }
 
-/* 上半部的大色塊和主畫面後面的圓。位置由 poster.js 算。 */
-main > .field { position: absolute; inset: 0 0 auto; background: var(--field); }
-main > .circle { position: absolute; border-radius: 50%; background: var(--accent); }
-
-header { grid-area: header; padding: 190px var(--side) 0; color: var(--on-field); }
-h1 { margin-left: -0.03em; font-weight: 700; line-height: 1.16; letter-spacing: 0.01em; text-wrap: balance; }
+.header { left: 0; top: 0; width: 3508px; display: grid; grid-template-columns: 1540px 1fr; align-items: center; gap: 0 72px; padding: calc(28px + 44px * var(--t)) 180px; background: var(--field); color: var(--on-field); }
+h1 { font-weight: 700; line-height: 1.16; word-break: keep-all; text-wrap: balance; }
 h1 span { display: block; }
-.name { margin-top: 24px; font-size: calc(128px * var(--s)); font-weight: 600; line-height: 1.2; text-wrap: balance; overflow-wrap: break-word; }
+.header .name { margin-top: 10px; font-size: calc(68px + 24px * var(--t)); font-weight: 600; line-height: 1.2; text-wrap: balance; }
+.header .zh { font-size: calc(104px + 36px * var(--t)); line-height: 1.26; }
+.header .en { margin-top: 14px; font-size: calc(58px + 10px * var(--t)); }
 
-.intro { grid-area: intro; color: var(--on-field); }
-.intro .zh { font-size: calc(140px * var(--s)); line-height: 1.32; text-wrap: balance; }
-.intro .en { margin-top: 18px; font-size: calc(72px * var(--s)); }
+h2 { display: flex; align-items: center; gap: 28px; color: var(--number); line-height: 1.2; }
+h2 .zh { font-size: calc(78px + 14px * var(--t)); line-height: 1.2; white-space: nowrap; }
+h2 .en { font-size: calc(56px + 6px * var(--t)); color: var(--ink); white-space: nowrap; }
 
-.stage { grid-area: stage; min-height: 0; display: flex; align-items: center; justify-content: center; }
-.shot {
-  position: relative;
-  flex: none;
-  overflow: hidden;
-  border-radius: 44px;
-  background: #fff;
-  box-shadow: 0 0 0 14px var(--ink), 0 50px 110px rgb(0 0 0 / 0.28);
-}
-.shot img { display: block; width: 100%; height: 100%; }
-.shot > p { display: grid; place-items: center; height: 100%; padding: 60px; font-size: 84px; text-align: center; color: var(--ink); }
-.mock {
-  position: absolute;
-  top: 36px;
-  right: 36px;
-  padding: 10px 40px 14px;
-  border-radius: 14px;
-  background: #b3261e;
-  color: #fff;
-  font-size: 84px;
-  font-weight: 700;
-  line-height: 1.3;
-  white-space: nowrap;
-}
+.why { display: grid; grid-template-columns: 1fr 1fr; gap: 110px; }
+.why p.zh { margin-top: calc(8px + 14px * var(--t)); font-size: calc(74px + 8px * var(--t)); }
+.why p.en { margin-top: 10px; font-size: calc(52px + 3px * var(--t)); }
 
-h2 { display: flex; align-items: baseline; gap: 34px; }
-h2 { color: var(--number); }
-h2 .zh { font-size: calc(86px * var(--s)); line-height: 1.2; white-space: nowrap; }
-h2 .en { font-size: calc(63px * var(--s)); white-space: nowrap; }
+.architecture { left: 100px; width: 3308px; padding: calc(22px + 20px * var(--t)) 80px calc(26px + 20px * var(--t)); border-radius: 56px; background: var(--panel); }
+.architecture .diagram, .flow .diagram { margin-top: calc(18px + 14px * var(--t)); }
+h2 .key { margin-left: auto; }
 
-.problem { grid-area: problem; }
-.problem div .zh { font-size: calc(100px * var(--s)); }
-.problem div .en { margin-top: 20px; font-size: calc(64px * var(--s)); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 130px; margin-top: calc(30px + 14px * var(--t)); }
+.screen { position: relative; }
+.shot { position: absolute; border-radius: 22px; background: #fff; box-shadow: 0 0 0 8px var(--ink); }
+.shot img { display: block; width: 100%; height: 100%; border-radius: 22px; }
+.shot .number { position: absolute; width: 92px; height: 92px; font-size: 62px; box-shadow: 0 0 0 9px #fff, 0 0 0 15px var(--ink); }
+.mock { position: absolute; top: 14px; right: 14px; padding: 2px 22px 8px; border-radius: 12px; background: #b3261e; color: #fff; font-size: 64px; font-weight: 700; line-height: 1.25; white-space: nowrap; }
+.captions { position: absolute; display: grid; gap: 12px 44px; }
+.captions .mark { display: grid; grid-template-columns: auto 1fr; gap: 0 18px; align-items: start; }
+.captions .mark .zh { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; font-size: 66px; line-height: 1.24; }
+.captions .mark .en { font-size: 53px; }
+.captions.beside .mark .zh { font-size: calc(64px + 10px * var(--t)); }
+.captions.beside .mark .en { font-size: calc(53px + 5px * var(--t)); }
+.captions.beside { gap: calc(20px + 30px * var(--t)); align-content: center; }
 
-ol, ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 110px; list-style: none; }
-li .zh { font-size: calc(94px * var(--s)); }
-li .en { margin-top: 14px; text-wrap: balance; font-size: calc(63px * var(--s)); }
-
-/* 三個步驟用一條線連起來。 */
-.steps { grid-area: steps; padding: 0 var(--side); }
-.steps ol { margin-top: calc(36px * var(--s)); counter-reset: step; }
-.steps li { position: relative; counter-increment: step; }
-.steps li::before {
-  content: counter(step);
-  position: relative;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  width: calc(210px * var(--s));
-  height: calc(210px * var(--s));
-  margin-bottom: calc(30px * var(--s));
-  border-radius: 50%;
-  background: var(--number);
-  color: #fff;
-  font-size: calc(132px * var(--s));
-  font-weight: 700;
-  line-height: 1;
-}
-.steps li:not(:last-child)::after {
-  content: "";
-  position: absolute;
-  top: calc(98px * var(--s));
-  left: 0;
-  width: calc(100% + 110px);
-  height: 14px;
-  background: var(--accent);
-}
-
-.highlights {
-  grid-area: highlights;
-  padding: calc(100px * var(--s)) var(--side) 170px;
-  background: var(--band);
-  color: var(--on-band);
-}
-.highlights h2 { color: var(--accent); }
-.highlights ul { margin-top: calc(48px * var(--s)); }
-.highlights li { padding-top: calc(34px * var(--s)); border-top: 14px solid var(--accent); }
-
-/* 橫的主畫面：放在中間一整排。 */
-.wide {
-  grid-template: "header" auto "intro" auto "stage" 1fr "problem" auto "steps" auto "highlights" auto / 100%;
-}
-/* 右邊留給圓。 */
-.wide .intro { padding: calc(56px * var(--s)) 800px 0 var(--side); }
-.wide .stage { margin-top: calc(84px * var(--s)); }
-.wide .problem { display: grid; grid-template-columns: 1fr 2.24fr; gap: 0 110px; padding: calc(96px * var(--s)) var(--side) 0; }
-.wide .problem h2 { flex-direction: column; gap: 10px; }
-.wide .steps { margin: calc(84px * var(--s)) 0 calc(90px * var(--s)); }
-
-/* 直的主畫面：放在右邊，介紹和問題在左邊。 */
-.tall {
-  grid-template:
-    "header header" auto
-    "intro stage" auto
-    "problem stage" minmax(max-content, 1fr)
-    "steps steps" auto
-    "highlights highlights" auto / 1fr auto;
-}
-.tall .intro { padding: 90px 0 0 var(--side); }
-.tall .stage { margin: 90px var(--side) 0 160px; }
-.tall .problem h2 { color: inherit; }
-.tall .problem .zh { font-size: calc(92px * var(--s)); }
-.tall .problem { align-self: end; padding: 100px 0 230px var(--side); color: var(--on-field); }
-.tall .problem div { margin-top: 28px; }
-.tall .steps { margin: 84px 0 90px; }
+.footer > div { min-width: 0; }
+.score .zh { flex: 1; }
+.footer { left: 0; width: 3508px; min-height: 500px; bottom: 0; display: grid; grid-template-columns: 960px 930px 1fr; gap: 84px; padding: calc(26px + 24px * var(--t)) 180px calc(28px + 24px * var(--t)); background: var(--band); color: var(--on-band); }
+.footer h2, .footer h2 .en { color: var(--on-band); }
+.footer h2 .zh { font-size: calc(74px + 6px * var(--t)); color: var(--accent); }
+.footer h2 .en { font-size: 54px; }
+.footer h2 { gap: 20px; }
+.rows { display: grid; grid-template-columns: auto 1fr; gap: 0.12em 0.5em; margin-top: 16px; font-size: var(--rows, 60px); font-weight: 700; line-height: 1.26; white-space: nowrap; }
+.rows b { color: var(--soft); }
+.footer .all-en { margin-top: 12px; font-size: 53px; }
+.score { display: flex; align-items: center; gap: 36px; margin-top: 8px; }
+.score strong { flex: none; font-size: 220px; line-height: 1.08; white-space: nowrap; }
+.score strong small { font-size: 0.52em; color: var(--soft); }
+.score .zh { font-size: 66px; }
+.result > .zh { font-size: 60px; margin-top: 6px; }
+.result > .en { font-size: 53px; margin-top: 8px; }
+.untested { margin-top: 24px; font-size: 128px; font-weight: 700; line-height: 1.2; }
+.untested + .en { font-size: 66px; }
+.plan { display: flex; align-items: center; gap: 18px; }

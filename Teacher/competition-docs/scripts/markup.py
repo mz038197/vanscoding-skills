@@ -1,5 +1,6 @@
 """學生文字的記號：段落、### 小標題、清單和 **粗體**。算字數和變成 HTML 都用同一份解析。"""
 
+import json
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -138,6 +139,11 @@ def to_html(text: str) -> str:
     if open_list:
         html.append(f"</{open_list}>")
     return "\n".join(html)
+
+
+def script_data(content: object) -> str:
+    """放進 <script> 的 JSON。「<」寫成代碼，學生的文字才不會提早結束 <script>。"""
+    return json.dumps(content, ensure_ascii=False).replace("<", "\\u003c")
 
 
 def strip_bold(text: str) -> str:

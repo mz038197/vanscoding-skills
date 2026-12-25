@@ -35,6 +35,20 @@ def pdf_text(path: Path) -> str:
         return re.sub(r"\s", "", "".join(page.get_text() for page in pdf))
 
 
+def architecture_area(pdf: pymupdf.Document) -> tuple[int, pymupdf.Rect]:
+    """架構圖在第幾頁和它的範圍：圖說上面，用線和方塊畫的那一塊。"""
+    for page in pdf:
+        if captions := page.search_for("系統架構圖（"):
+            area = pymupdf.Rect()
+            for drawing in page.get_drawings():
+                rect = drawing["rect"]
+                # 章節標題左邊的色條很窄，不是架構圖。
+                if rect.y1 <= captions[0].y0 + 2 and rect.width > 20:
+                    area |= rect
+            return page.number, area
+    raise AssertionError("企劃書裡沒有架構圖")
+
+
 def test_complete_work_becomes_a_proposal(complete_project: Path) -> None:
     result = run(complete_project, "make", "育秀盃")
 
@@ -55,7 +69,7 @@ def test_complete_work_becomes_a_proposal(complete_project: Path) -> None:
             assert page.rect.width == pytest.approx(595.3, abs=1)
             assert page.rect.height == pytest.approx(841.9, abs=1)
         spans = [
-            span
+            span | {"page": page.number}
             for page in pdf
             for block in page.get_text("dict")["blocks"]
             for line in block.get("lines", [])
@@ -63,10 +77,17 @@ def test_complete_work_becomes_a_proposal(complete_project: Path) -> None:
             if span["text"].strip()
         ]
         pictures = {image[0] for page in pdf for image in page.get_images()}
+        page_number, drawing = architecture_area(pdf)
     body = [span for span in spans if "看懂索書號" in span["text"]]
     assert body and body[0]["size"] == pytest.approx(12, abs=0.1)
-    assert min(span["size"] for span in spans) == pytest.approx(12, abs=0.1)
-    assert len(pictures) == 5
+    # 主辦規定 12 級字。只有小程式畫的架構圖裡，字可以小到 9pt。
+    outside, inside = [], []
+    for span in spans:
+        is_inside = span["page"] == page_number and drawing.contains(span["origin"])
+        (inside if is_inside else outside).append(span["size"])
+    assert min(outside) == pytest.approx(12, abs=0.1)
+    assert inside and min(inside) >= 8.9
+    assert len(pictures) == 4
 
     text = pdf_text(path)
     positions = [text.index(re.sub(r"\s", "", chapter)) for chapter in CHAPTERS]
@@ -355,7 +376,7 @@ def test_file_that_is_too_large(complete_project: Path) -> None:
     pictures = complete_project / "比賽文件/圖片"
     draw_picture(pictures / "清單畫面.png", (900, 1600), "#79b791")
     for path in pictures.iterdir():
-        noise = [Image.effect_noise((1400, 1400), 120) for _ in "RGB"]
+        noise = [Image.effect_noise((1400, 1400), 200) for _ in "RGB"]
         Image.merge("RGB", noise).save(path)
 
     assert_draft(complete_project, "[企劃書] 檔案有", "5,000,000 位元組")
@@ -364,9 +385,10 @@ def test_file_that_is_too_large(complete_project: Path) -> None:
 @pytest.mark.parametrize(
     ("old", "new", "message"),
     [
-        ("檔案：架構圖.png", "檔案：", "架構圖：還沒填「檔案」"),
-        ("檔案：架構圖.png", "檔案：沒有這張.png", "找不到圖片「沒有這張.png」"),
-        ("檔案：架構圖.png", "檔案：../育秀盃/基本資料.md", "比賽文件/圖片"),
+        ("檔案：海報拍照.png", "檔案：", "海報畫面1：還沒填「檔案」"),
+        ("檔案：海報拍照.png", "檔案：沒有這張.png", "找不到圖片「沒有這張.png」"),
+        ("檔案：海報拍照.png", "檔案：../育秀盃/基本資料.md", "比賽文件/圖片"),
+        ("檔案：海報拍照.png", "檔案：海報地圖.png", "兩張海報畫面是同一張"),
         ("示意圖：是", "示意圖：可能", "示意圖"),
         ("## 作品圖2", "## 作品圖3", "不認得標題「作品圖3」"),
         ("檔案：作品圖二.png", "檔案：作品圖一.png", "兩張作品圖是同一張"),
@@ -405,32 +427,34 @@ def test_confirm_refuses_an_empty_template(
 
 def test_confirm_warns_about_empty_picture_fields(complete_project: Path) -> None:
     edit(complete_project, "圖片說明.md", "說明：三個主要畫面", "說明：")
-    edit(complete_project, "圖片說明.md", "檔案：架構圖.png", "檔案：")
+    edit(complete_project, "圖片說明.md", "檔案：海報拍照.png", "檔案：")
 
     result = run(complete_project, "check", "育秀盃", "--confirm", "圖片說明")
 
     assert result.returncode == 0
     assert "作品圖2：還沒填「說明」" in result.stdout
-    assert "架構圖：還沒填「檔案」" in result.stdout
+    assert "海報畫面1：還沒填「檔案」" in result.stdout
 
 
 def test_content_that_the_student_does_not_know(complete_project: Path) -> None:
     """太短的文字和缺一格的海報可以確認。內容會放進草稿，只列出缺的部分。"""
     write_confirmed(complete_project, "作品動機", "我們有兩位組員在圖書館當小義工。")
     path = complete_project / YUXIU / "海報.md"
-    before, _, _ = path.read_text("utf-8").partition("## 亮點3")
-    path.write_text(before + "## 亮點3\n中文：\n英文：\n", "utf-8")
+    before, _, _ = path.read_text("utf-8").partition("## 接下來1")
+    path.write_text(before + "## 接下來1\n時間：1 月上旬\n事：語音找書\n", "utf-8")
     confirm(complete_project, "海報")
-    assert_draft(complete_project, "[文字/作品動機.md] 現在", "亮點3（中文）：還沒有內容")
+    assert_draft(
+        complete_project, "[文字/作品動機.md] 現在", "接下來1（英文）：還沒有內容"
+    )
     result = run(complete_project, "check", "育秀盃")
-    assert "有 3 件事要改" in result.stdout
+    assert "有 2 件事要改" in result.stdout
     assert "還沒確認" not in result.stdout
 
 
 def test_broken_picture(complete_project: Path) -> None:
-    (complete_project / "比賽文件/圖片/架構圖.png").write_text("不是圖片", "utf-8")
+    (complete_project / "比賽文件/圖片/海報拍照.png").write_text("不是圖片", "utf-8")
 
-    assert_draft(complete_project, "打不開圖片「架構圖.png」")
+    assert_draft(complete_project, "打不開圖片「海報拍照.png」")
 
 
 def test_all_problems_are_listed_at_once(tmp_path: Path) -> None:
@@ -444,11 +468,11 @@ def test_all_problems_are_listed_at_once(tmp_path: Path) -> None:
         "隊伍名稱",
         "舊作聲明",
         "作品動機.md",
-        "架構圖",
+        "海報畫面1",
         "作品圖2",
     ):
         assert message in result.stdout
-    assert "畫面2" not in result.stdout
+    assert "] 畫面2" not in result.stdout
 
 
 def test_text_is_never_run_as_html(complete_project: Path) -> None:
@@ -592,3 +616,62 @@ def test_common_markdown_habits_still_look_right(complete_project: Path) -> None
     for value in ("雲朵實驗隊", "執行方法", "三個主要畫面"):
         assert value in text
     assert "**" not in text and "#" not in text
+
+
+def architecture_page(
+    project: Path, name: str = "YS24-0099_企劃書.pdf"
+) -> pymupdf.Page:
+    """有系統架構圖圖說的那一頁。"""
+    pdf = pymupdf.open(project / OUTPUT / name)
+    return next(page for page in pdf if "系統架構圖" in page.get_text())
+
+
+def test_architecture_is_drawn_in_the_proposal(complete_project: Path) -> None:
+    result = run(complete_project, "make", "育秀盃")
+
+    assert result.returncode == 0, result.stdout
+    page = architecture_page(complete_project)
+    text = re.sub(r"\s", "", page.get_text())
+    # 圖、圖說和標題在同一頁，圖裡的字是真的文字。
+    for words in ("手機網頁", "語言模型", "館藏清單", "書背照片", "系統架構圖（號碼"):
+        assert words in text
+    for english in ("Languagemodel", "Spinephoto"):
+        assert english not in text
+    drawn = [
+        span
+        for block in page.get_text("dict")["blocks"]
+        for line in block.get("lines", [])
+        for span in line["spans"]
+        if "索書號" == span["text"].replace("\u200b", "").strip()
+    ]
+    assert drawn and all(span["size"] >= 8.9 for span in drawn)
+
+
+def test_architecture_waits_until_the_poster_is_confirmed(
+    complete_project: Path,
+) -> None:
+    edit(complete_project, "海報.md", "書背照片", "書的照片")
+
+    assert_draft(complete_project, "[海報.md] 確認以後又改過")
+
+    text = re.sub(
+        r"\s",
+        "",
+        architecture_page(complete_project, "草稿_YS24-0099_企劃書.pdf").get_text(),
+    )
+    assert "系統架構圖（尚未填寫或尚未確認）" in text
+    # 只有架構圖有的字。「語言模型」在功能介紹裡也有。
+    assert "書的照片" not in text and "送出照片" not in text
+
+
+def test_old_architecture_picture_is_only_a_reminder(complete_project: Path) -> None:
+    path = complete_project / YUXIU / "圖片說明.md"
+    old = "## 架構圖\n檔案：不見了.png\n說明：\n示意圖：可能\n\n"
+    path.write_text(old + path.read_text("utf-8"), "utf-8")
+    confirm(complete_project, "圖片說明")
+
+    result = run(complete_project, "make", "育秀盃")
+
+    assert result.returncode == 0, result.stdout
+    assert "「## 架構圖」這一段不用了" in result.stdout
+    assert "可以刪掉這一段" in result.stdout

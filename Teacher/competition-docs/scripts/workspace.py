@@ -97,7 +97,7 @@ def parse_fields(
     sections: dict[str, Section] = {}
     problems: list[Problem] = []
     current: str | None = ""
-    titles = "、".join(f"「## {title}」" for title in allowed if title)
+    titles = _title_list([title for title in allowed if title])
     for line in text.splitlines():
         original = line
         line = strip_bold(line.strip())
@@ -142,6 +142,19 @@ def parse_fields(
             continue
         fields[name] = match[2]
     return sections, problems
+
+
+def _title_list(titles: list[str]) -> str:
+    """「## 部分1」到「## 部分6」這種只有號碼不同的標題合在一起說。"""
+    groups: dict[str, list[str]] = {}
+    for title in titles:
+        groups.setdefault(re.sub(r"\d+$", "", title), []).append(title)
+    return "、".join(
+        f"「## {group[0]}」" + (f"到「## {group[-1]}」" if len(group) > 2 else "")
+        if len(group) != 2
+        else f"「## {group[0]}」、「## {group[1]}」"
+        for group in groups.values()
+    )
 
 
 class Workspace:

@@ -8,6 +8,7 @@ import checklist
 import markup
 import pictures
 import poster
+import poster_entry
 import proposal
 from names import Names
 from palettes import DEFAULT_PALETTE, PALETTES
@@ -18,7 +19,6 @@ from yuxiu_entry import (
     MAX_PAGES,
     NAME,
     PICTURE_FIELDS,
-    POSTER_FILE,
     SEEN,
     TEXTS,
     WORKS,
@@ -30,6 +30,17 @@ from yuxiu_entry import (
     seen_picture,
 )
 
+# 海報放不下的那一區，和要縮短什麼。名稱和 poster.js 的 data-tight 一樣。
+TIGHT_FIXES = {
+    "作品名稱": "縮短「文字/作品名稱_中文.md」，最好在 15 個字以內。",
+    "作品名稱和一句話介紹": "縮短作品名稱的中文和英文，或「一句話介紹」。",
+    "問題和做法": "縮短「問題」和「做法」，先縮英文。",
+    "系統架構圖": "縮短「部分」和「連線」裡最長的字，英文先換成短的單字。還是不行就少一條連線。",
+    "功能流程圖": "縮短「步驟」和「判斷」裡最長的字，英文先換成短的單字。還是不行就少一個步驟。",
+    "實際畫面": "縮短「海報畫面」的重點，或換成比較寬的截圖。",
+    "最下面三欄": "縮短「技術」、「測試結果」和「接下來」裡最長的字。",
+    "全部": "縮短「問題」、「做法」和重點，或少一個步驟、一個部分。",
+}
 CHECKLIST_FILE = "最後的清單.md"
 FILE_ORDER = [
     "企劃書.pdf",
@@ -139,9 +150,9 @@ def _make_files(entry: Entry) -> tuple[dict[str, bytes], list[Problem]]:
                 works[title] = folder / f"{file}.jpg"
                 works[title].write_bytes(files[f"{file}.jpg"])
         pdf = folder / "企劃書.pdf"
-        pages = proposal.make_pdf(entry, works, pdf)
+        pages, architecture_fits = proposal.make_pdf(entry, works, pdf)
         files["企劃書.pdf"] = pdf.read_bytes()
-        image, fits = making_poster.result()
+        image, tight = making_poster.result()
     files["海報.jpg"] = pictures.to_jpeg(image, MAX_BYTES)
     files["作品名稱和說明.txt"] = _website_text(entry).encode()
 
@@ -153,14 +164,18 @@ def _make_files(entry: Entry) -> tuple[dict[str, bytes], list[Problem]]:
                 "縮短文字，或少放畫面2 和畫面3。",
             )
         )
-    if not fits:
+    if not architecture_fits:
         problems.append(
             Problem(
-                "海報",
-                "文字太長，一張 A3 放不下",
-                f"縮短作品名稱，或「{POSTER_FILE}」裡最長的幾段，再請學生確認。",
+                "企劃書",
+                "系統架構圖放不下",
+                f"{TIGHT_FIXES['系統架構圖']}改完再請學生確認「{poster_entry.FILE}」。",
             )
         )
+    problems += [
+        Problem("海報", f"{area}放不下", f"{TIGHT_FIXES[area]}改完再請學生確認。")
+        for area in tight
+    ]
     for file, content in files.items():
         if len(content) >= MAX_BYTES:
             fix = (

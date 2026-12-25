@@ -33,7 +33,7 @@ class Status:
 
 
 def load_status(workspace: Workspace, entry: Entry, names: Names) -> Status:
-    status = Status()
+    status = Status(reminders=list(entry.reminders))
 
     def remind(what: str, fix: str) -> None:
         status.reminders.append(Problem(STATUS_FILE, what, fix))

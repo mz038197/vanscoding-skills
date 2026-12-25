@@ -24,11 +24,12 @@ CONFIRM_ALL = [
     "其它競賽",
     "圖片說明",
     "海報",
-    "看過架構圖",
     "看過畫面1",
     "看過畫面2",
     "看過作品圖1",
     "看過作品圖2",
+    "看過海報畫面1",
+    "看過海報畫面2",
 ]
 
 
@@ -98,9 +99,10 @@ def make_complete_project(project: Path) -> None:
     docs = project / "比賽文件"
     shutil.copytree(FIXTURE, docs, dirs_exist_ok=True)
     pictures = docs / "圖片"
-    draw_picture(pictures / "架構圖.png", (1600, 700), "#7aa6c2")
     draw_picture(pictures / "拍照畫面.png", (900, 1600), "#e2a15b")
     draw_picture(pictures / "地圖畫面.png", (900, 1600), "#79b791")
     draw_picture(pictures / "作品圖一.png", (1600, 1131), "#b18ac2")
     draw_picture(pictures / "作品圖二.png", (1131, 1600), "#c2807a")
+    draw_picture(pictures / "海報拍照.png", (1600, 800), "#7aa6c2")
+    draw_picture(pictures / "海報地圖.png", (1600, 900), "#a2b15b")
     confirm(project, *CONFIRM_ALL)

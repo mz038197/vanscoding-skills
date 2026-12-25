@@ -6,9 +6,19 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import markup
+import poster_entry
 from names import NAMES_FILE, NAMES_TEMPLATE, Names
 from palettes import PALETTES
 from PIL import Image
+from poster_entry import Poster
+from textrules import (
+    NONE,
+    TextRule,
+    bare,
+    is_placeholder,
+    name_problems,
+    rule_problems,
+)
 from workspace import (
     FOLDER_NAME,
     PICTURES,
@@ -25,21 +35,7 @@ MAX_PAGES = 10
 EMPTY = "（尚未填寫或尚未確認）"
 MAX_DESCRIPTION_WORDS = 500
 
-
-@dataclass(frozen=True)
-class TextRule:
-    """「文字」資料夾裡的一段文字。"""
-
-    label: str
-    minimum: int = 0
-    maximum: int = 0
-    unit: str = "字"
-    one_line: bool = False
-    english: bool = False
-    # 可以只寫「無」或「沒有」。
-    may_be_none: bool = False
-
-
+# 「文字」資料夾裡的每一段。
 TEXTS = {
     "作品名稱_中文": TextRule("作品名稱（中文）", one_line=True),
     "作品名稱_英文": TextRule("作品名稱（英文）", one_line=True, english=True),
@@ -54,36 +50,6 @@ TEXTS = {
     "其它競賽": TextRule(
         "參與其它競賽、修改舊作說明（沒有就寫「無」）", may_be_none=True
     ),
-}
-NONE = ("無", "沒有")
-# 整段只有這些字時，是暫時的文字，不是內容。「尚未成功隊」不算。
-PLACEHOLDER = re.compile(
-    r"(還沒|還未|尚未|未)(有|取名|命名|決定|確定|想好|想到|填寫?|寫好?)?"
-    r"|未定|暫定|待(定|補|填|寫|決定|確認|確定|命名|取名|補充)"
-    r"|不知道|不確定|無|沒有|暫無|tbd|tba|todo|n/?a|none|untitled",
-    re.IGNORECASE,
-)
-
-POSTER_FILE = "海報.md"
-# 海報的每一段有中文和英文。長度是照海報的版面訂的，評審站著也看得完。
-POSTER_TEXTS = {
-    "一句話介紹": (10, 24, 4, 16),
-    "問題": (25, 50, 12, 30),
-    "步驟1": (4, 16, 2, 10),
-    "步驟2": (4, 16, 2, 10),
-    "步驟3": (4, 16, 2, 10),
-    "亮點1": (6, 24, 3, 12),
-    "亮點2": (6, 24, 3, 12),
-    "亮點3": (6, 24, 3, 12),
-}
-POSTER_RULES = {
-    part: {
-        "中文": TextRule(f"{part}（中文）", low, high, one_line=True),
-        "英文": TextRule(
-            f"{part}（英文）", few, many, "個單字", one_line=True, english=True
-        ),
-    }
-    for part, (low, high, few, many) in POSTER_TEXTS.items()
 }
 
 INFO_FILE = "基本資料.md"
@@ -135,17 +101,23 @@ STATUS_TEMPLATE = f"""\
 """
 
 PICTURES_FILE = "圖片說明.md"
-# 每張圖片的欄位。架構圖不是作品畫面，所以沒有「示意圖」這一欄。
+# 每張圖片的欄位。
+# 海報畫面的說明是「海報.md」的重點，所以沒有「說明」這一欄。
 PICTURE_FIELDS = {
-    "架構圖": ("檔案", "說明"),
     "畫面1": ("檔案", "說明", "示意圖"),
     "畫面2": ("檔案", "說明", "示意圖"),
     "畫面3": ("檔案", "說明", "示意圖"),
     "作品圖1": ("檔案", "說明", "示意圖"),
     "作品圖2": ("檔案", "說明", "示意圖"),
+    "海報畫面1": ("檔案", "示意圖"),
+    "海報畫面2": ("檔案", "示意圖"),
 }
+# 以前學生要自己畫架構圖。現在小程式照「海報.md」畫，所以這一段不用了。
+OLD_PICTURE = "架構圖"
 # 要另外上傳的作品圖片，和它的檔名。
 WORKS = {"作品圖1": "圖片1", "作品圖2": "圖片2"}
+# 只放在海報上的兩張局部截圖。
+POSTER_PICTURES = ("海報畫面1", "海報畫面2")
 OPTIONAL_PICTURES = {"畫面2", "畫面3"}
 # 學生看過圖片以後，用「看過」加標題確認，例如「看過畫面1」。
 SEEN = "看過"
@@ -156,7 +128,7 @@ def templates() -> dict[str, str]:
     files = {
         INFO_FILE: INFO_TEMPLATE,
         PICTURES_FILE: _pictures_template(),
-        POSTER_FILE: _poster_template(),
+        poster_entry.FILE: poster_entry.template(),
         STATUS_FILE: STATUS_TEMPLATE,
     }
     for name, rule in TEXTS.items():
@@ -173,25 +145,6 @@ def templates() -> dict[str, str]:
     }
 
 
-def _poster_template() -> str:
-    lines = [
-        "# 育秀盃海報的文字",
-        "",
-        "<!--",
-        "每一段寫一行中文和一行英文。評審是站著看海報，所以要短。",
-        "作品名稱和主畫面不用寫，小程式會用「文字/作品名稱」和「圖片說明」的畫面1。",
-        "-->",
-    ]
-    for part, rules in POSTER_RULES.items():
-        limits = "，".join(
-            f"{language} {rule.minimum}～{rule.maximum} {rule.unit}"
-            for language, rule in rules.items()
-        )
-        lines += ["", f"## {part}", f"<!-- {limits} -->"]
-        lines += [f"{language}：" for language in rules]
-    return "\n".join(lines) + "\n"
-
-
 def _pictures_template() -> str:
     lines = [
         "# 育秀盃的圖片",
@@ -200,6 +153,7 @@ def _pictures_template() -> str:
         "先把圖片放進「比賽文件/圖片」，再把檔名寫在「檔案：」後面。",
         "示意圖：不是作品真的畫面就填「是」，真的截圖填「否」。",
         "畫面2 和畫面3 可以不填。",
+        "海報畫面1 和海報畫面2：只放在海報上，用放大過的局部截圖，兩張內容不一樣。",
         "-->",
     ]
     for title, fields in PICTURE_FIELDS.items():
@@ -214,12 +168,6 @@ class Picture:
     is_mock: bool
 
 
-@dataclass(frozen=True)
-class PosterText:
-    chinese: str
-    english: str
-
-
 @dataclass
 class Entry:
     """可以放進文件的內容。沒填、填錯或還沒確認的內容不在裡面，名字換成「（名字）」。"""
@@ -227,8 +175,9 @@ class Entry:
     info: dict[str, str] = field(default_factory=dict)
     texts: dict[str, str] = field(default_factory=dict)
     pictures: dict[str, Picture] = field(default_factory=dict)
-    # 海報的每一段，名稱和 POSTER_RULES 一樣。
-    poster: dict[str, PosterText] = field(default_factory=dict)
+    poster: Poster = field(default_factory=Poster)
+    # 不影響交件的提醒。
+    reminders: list[Problem] = field(default_factory=list)
 
 
 def load(workspace: Workspace, names: Names) -> tuple[Entry, list[Problem]]:
@@ -242,7 +191,7 @@ def load(workspace: Workspace, names: Names) -> tuple[Entry, list[Problem]]:
     problems += _load_poster(workspace, entry, names)
     if (
         entry.info.get("舊作聲明") == "採用"
-        and _bare(entry.texts.get("其它競賽", "")) in NONE
+        and bare(entry.texts.get("其它競賽", "")) in NONE
     ):
         problems.append(
             Problem(
@@ -252,38 +201,6 @@ def load(workspace: Workspace, names: Names) -> tuple[Entry, list[Problem]]:
             )
         )
     return entry, problems
-
-
-def _bare(text: str) -> str:
-    """拿掉前後的標點、記號和空白。只有標點時是空的。"""
-    return re.sub(r"^[\W_]+|[\W_]+$", "", unicodedata.normalize("NFKC", text))
-
-
-def _is_placeholder(text: str) -> bool:
-    """「還沒取名」或「???」這種暫時的文字。"""
-    bare = _bare(text)
-    return not bare or PLACEHOLDER.fullmatch(bare) is not None
-
-
-def _name_problems(
-    names: Names, where: str, text: str, part: str = ""
-) -> list[Problem]:
-    """文字裡有沒有名字檔的名字。沒有 part 時，說是第幾段，空一行算下一段。"""
-    found = names.find(text)
-    if part:
-        places = [part] if found else []
-    else:
-        starts = [m.start() for m in re.finditer(r"\S(?:.|\n(?!\n))*", text)]
-        numbers = [sum(first <= start for first in starts) for start, _ in found]
-        places = [f"第 {number} 段" for number in dict.fromkeys(numbers)]
-    return [
-        Problem(
-            where,
-            f"{place}有名字檔裡的名字",
-            "學生自己改這一段，換成不寫名字的說法，例如「我們學校」。",
-        )
-        for place in places
-    ]
 
 
 def _load_info(folder: Path, entry: Entry, names: Names) -> list[Problem]:
@@ -300,7 +217,7 @@ def _load_info(folder: Path, entry: Entry, names: Names) -> list[Problem]:
         valid = {
             # 競賽編號會變成檔名，所以也擋掉「還沒拿到」這種暫時的文字。
             "競賽編號": re.fullmatch(r"(?=.*[0-9])[A-Za-z0-9_-]+", value),
-            "隊伍名稱": value and not _is_placeholder(value),
+            "隊伍名稱": value and not is_placeholder(value),
             "舊作聲明": value in DECLARATIONS,
             "配色": value in PALETTES,
         }[name]
@@ -310,7 +227,7 @@ def _load_info(folder: Path, entry: Entry, names: Names) -> list[Problem]:
             problems.append(
                 Problem(INFO_FILE, f"{name}不能是「{names.quote(value)}」", fix)
             )
-        elif found := _name_problems(names, INFO_FILE, value, f"{name}："):
+        elif found := name_problems(names, INFO_FILE, value, f"{name}："):
             problems += found
             # 競賽編號會變成檔名，所以有名字時不用它。
             if name == "隊伍名稱":
@@ -323,11 +240,11 @@ def _load_info(folder: Path, entry: Entry, names: Names) -> list[Problem]:
 def content_problems(name: str, text: str, names: Names) -> list[Problem]:
     """一個可以確認的檔案，內容自己的規則。"""
     if name == "海報":
-        return _parse_poster(text, names)[1]
+        return poster_entry.parse(text, names)[1]
     if name == "圖片說明":
         return _parse_pictures(text, names)[1]
     file = f"文字/{name}.md"
-    return _rule_problems(TEXTS[name], file, text) + _name_problems(names, file, text)
+    return rule_problems(TEXTS[name], file, text) + name_problems(names, file, text)
 
 
 def is_empty(name: str, text: str) -> bool:
@@ -338,102 +255,16 @@ def is_empty(name: str, text: str) -> bool:
     return not text.strip()
 
 
-def _parse_poster(
-    text: str, names: Names
-) -> tuple[dict[str, PosterText], list[Problem]]:
-    allowed = {part: tuple(rules) for part, rules in POSTER_RULES.items()}
-    sections, problems = parse_fields(text, POSTER_FILE, allowed, names.quote)
-    poster = {}
-    for part, rules in POSTER_RULES.items():
-        fields = sections[part].fields if part in sections else {}
-        for language, rule in rules.items():
-            problems += _rule_problems(
-                rule, POSTER_FILE, fields.get(language, ""), f"{rule.label}："
-            )
-            problems += _name_problems(
-                names, POSTER_FILE, fields.get(language, ""), f"{rule.label}："
-            )
-        if any(fields.values()):
-            poster[part] = PosterText(
-                names.mask(fields.get("中文", "")), names.mask(fields.get("英文", ""))
-            )
-    return poster, problems
-
-
 def _load_poster(workspace: Workspace, entry: Entry, names: Names) -> list[Problem]:
     try:
-        text = read_text(workspace.root / NAME / POSTER_FILE)
+        text = read_text(workspace.root / NAME / poster_entry.FILE)
     except Unreadable as error:
-        return [error.at(POSTER_FILE)]
-    poster, problems = _parse_poster(text, names)
+        return [error.at(poster_entry.FILE)]
+    poster, problems = poster_entry.parse(text, names)
     if unconfirmed := _confirmation_problem(workspace, "海報", text):
         problems += unconfirmed
     else:
         entry.poster = poster
-    return problems
-
-
-def _rule_problems(
-    rule: TextRule, where: str, text: str, part: str = ""
-) -> list[Problem]:
-    """一段文字的規則。一個檔案有好幾段時，part 說明是哪一段。"""
-    if not text:
-        return [
-            Problem(where, f"{part}還沒有內容", f"寫好「{rule.label}」，再請學生確認。")
-        ]
-    if _is_placeholder(text) and not (rule.may_be_none and _bare(text) in NONE):
-        return [
-            Problem(
-                where,
-                f"{part or '這'}是暫時的文字「{text}」",
-                f"寫好「{rule.label}」，再請學生確認。還沒決定就留空白。",
-            )
-        ]
-    problems = [
-        Problem(
-            where,
-            f"{part}不能用{mark}",
-            "拿掉記號，只留下文字。"
-            if rule.one_line
-            else "改成一般的段落、「### 小標題」、清單或「**粗體**」。",
-        )
-        for mark in markup.unsupported(text)
-    ]
-    if rule.one_line:
-        blocks = markup.parse(text)
-        if len(text.splitlines()) > 1 or blocks[0].kind != "paragraph" or "**" in text:
-            problems.append(
-                Problem(
-                    where,
-                    f"{rule.label}只能寫一行，也不能加編號或記號",
-                    "只留下一行文字。",
-                )
-            )
-    count = markup.count_words(text)
-    chinese = markup.count_chinese(text)
-    if rule.english and chinese:
-        problems.append(Problem(where, f"{part}英文裡有中文", "把中文的部分翻成英文。"))
-    # 中文的段落裡可以有工具的英文名稱，但是中文至少要有一半。只有一行的不算比例。
-    mostly_english = not rule.one_line and chinese * 2 < count
-    if not rule.english and (not chinese or (rule.maximum and mostly_english)):
-        problems.append(
-            Problem(
-                where, f"{part}這一段要用中文寫", "把英文的部分改成中文，再請學生確認。"
-            )
-        )
-    if rule.maximum and not rule.minimum <= count <= rule.maximum:
-        change = (
-            f"再加 {rule.minimum - count} {rule.unit}以上"
-            if count < rule.minimum
-            else f"刪掉 {count - rule.maximum} {rule.unit}以上"
-        )
-        problems.append(
-            Problem(
-                where,
-                f"{part}現在 {count} {rule.unit}，要 {rule.minimum}～{rule.maximum} {rule.unit}",
-                f"{change}，再請學生確認。",
-            )
-        )
     return problems
 
 
@@ -481,10 +312,15 @@ def _load_texts(workspace: Workspace, entry: Entry, names: Names) -> list[Proble
     return problems
 
 
+# 舊的那一段，從標題到下一個標題。
+OLD_SECTION = re.compile(rf"^\s*##\s*{OLD_PICTURE}\s*$(?:\n(?!\s*##).*)*", re.MULTILINE)
+
+
 def _parse_pictures(
     text: str, names: Names
 ) -> tuple[dict[str, dict[str, str]], list[Problem]]:
     """每張圖片的欄位，沒有填的可以不放的圖片不在裡面。"""
+    text = OLD_SECTION.sub("", text)
     sections, problems = parse_fields(text, PICTURES_FILE, PICTURE_FIELDS, names.quote)
     pictures = {}
     for title, required in PICTURE_FIELDS.items():
@@ -509,8 +345,8 @@ def _parse_pictures(
         if caption := fields.get("說明", ""):
             part = f"{title}：說明"
             rule = TextRule(part, one_line=True)
-            problems += _rule_problems(rule, PICTURES_FILE, caption, part)
-            problems += _name_problems(names, PICTURES_FILE, caption, part)
+            problems += rule_problems(rule, PICTURES_FILE, caption, part)
+            problems += name_problems(names, PICTURES_FILE, caption, part)
     return pictures, problems
 
 
@@ -520,17 +356,30 @@ def _load_pictures(workspace: Workspace, entry: Entry, names: Names) -> list[Pro
     except Unreadable as error:
         return [error.at(PICTURES_FILE)]
     parsed, problems = _parse_pictures(text, names)
+    if OLD_SECTION.search(text):
+        entry.reminders.append(
+            Problem(
+                PICTURES_FILE,
+                f"「## {OLD_PICTURE}」這一段不用了",
+                f"可以刪掉這一段，{OLD_PICTURE}的圖片也不用交。小程式會照「{poster_entry.FILE}」"
+                "畫架構圖。刪掉以後，再請學生確認一次圖片說明。",
+            )
+        )
     pictures = {}
     for title, fields in parsed.items():
         found, picture = _load_picture(workspace, title, fields, names)
         problems += found
         if picture:
             pictures[title] = picture
-    works = [pictures[t].path for t in WORKS if t in pictures]
-    if len(works) == 2 and works[0] == works[1]:
-        problems.append(
-            Problem(PICTURES_FILE, "兩張作品圖是同一張", "選兩張不一樣的圖片。")
-        )
+    for titles, what in (
+        (tuple(WORKS), "兩張作品圖"),
+        (POSTER_PICTURES, "兩張海報畫面"),
+    ):
+        paths = [pictures[title].path for title in titles if title in pictures]
+        if len(paths) == 2 and paths[0].read_bytes() == paths[1].read_bytes():
+            problems.append(
+                Problem(PICTURES_FILE, f"{what}是同一張", "選兩張不一樣的圖片。")
+            )
     if unconfirmed := _confirmation_problem(workspace, "圖片說明", text):
         problems += unconfirmed
     else:
@@ -567,11 +416,13 @@ def _load_picture(
     )
     problems = [] if seen else [unseen]
     mock = fields.get("示意圖")
-    needs_mock = "示意圖" in PICTURE_FIELDS[title]
-    if not fields.get("說明") or (needs_mock and mock not in MOCK_VALUES):
+    needed = PICTURE_FIELDS[title]
+    if ("說明" in needed and not fields.get("說明")) or (
+        "示意圖" in needed and mock not in MOCK_VALUES
+    ):
         return problems, None
     # 還沒看過的圖片也放進草稿，學生才看得到版面。
-    return problems, Picture(path, names.mask(fields["說明"]), mock == "是")
+    return problems, Picture(path, names.mask(fields.get("說明", "")), mock == "是")
 
 
 def _find_picture(
@@ -622,5 +473,5 @@ def confirmable_files() -> dict[str, str]:
     """可以確認的名稱和它的檔案。"""
     return {name: f"文字/{name}.md" for name in TEXTS} | {
         "圖片說明": PICTURES_FILE,
-        "海報": POSTER_FILE,
+        "海報": poster_entry.FILE,
     }

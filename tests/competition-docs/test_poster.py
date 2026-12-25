@@ -1,12 +1,14 @@
 """育秀盃的海報和 2 張作品圖片。"""
 
 import io
+import re
 from pathlib import Path
 
 import pymupdf
 import pytest
 from helpers import (
     OUTPUT,
+    PROGRAM,
     YUXIU,
     assert_draft,
     confirm,
@@ -96,39 +98,246 @@ def test_complete_work_becomes_a_poster_and_two_pictures(
         assert min(difference(uploaded, image) for image in embedded) < 2
 
 
-# 每一段的字數：中文最少、最多，英文最少、最多。
-LIMITS = {
-    "一句話介紹": (10, 24, 4, 16),
-    "問題": (25, 50, 12, 30),
-    "步驟1": (4, 16, 2, 10),
-    "步驟2": (4, 16, 2, 10),
-    "步驟3": (4, 16, 2, 10),
-    "亮點1": (6, 24, 3, 12),
-    "亮點2": (6, 24, 3, 12),
-    "亮點3": (6, 24, 3, 12),
+@pytest.mark.parametrize("size", [(1600, 900), (1600, 260), (900, 1600)])
+@pytest.mark.parametrize(
+    "places",
+    [
+        ("左", "右", "左上", "中"),
+        ("上", "下", "中", "左下"),
+        ("右上", "右", "右下", "中"),
+    ],
+)
+def test_numbers_do_not_cover_the_screenshots(
+    complete_project: Path, places: tuple[str, ...], size: tuple[int, int]
+) -> None:
+    # 整張圖都是同一個顏色，所以蓋在圖上的東西都看得出來。
+    colors = {"海報拍照": (255, 0, 255), "海報地圖": (0, 255, 0)}
+    for name, color in colors.items():
+        path = complete_project / f"比賽文件/圖片/{name}.png"
+        Image.new("RGB", size, color).save(path)
+    poster = complete_project / YUXIU / "海報.md"
+    head, *parts = re.split(r"(?m)^(?=## )", poster.read_text("utf-8"))
+    kept = [part for part in parts if "重點" not in part.splitlines()[0]]
+    marks = [
+        section(
+            f"海報畫面{index // 2 + 1}重點{index % 2 + 1}",
+            位置=place,
+            中文="字" * 10,
+            英文="library plan",
+            預計="否",
+        )
+        for index, place in enumerate(places)
+    ]
+    poster.write_text(head + "".join([*kept, "\n", *marks]), "utf-8")
+    confirm(complete_project, "海報", "看過海報畫面1", "看過海報畫面2")
+
+    result = run(complete_project, "make", "育秀盃")
+
+    assert result.returncode == 0, result.stdout
+    image = open_output(complete_project, "YS24-0099_海報")
+    for color in colors.values():
+        distance = ImageChops.difference(image, Image.new("RGB", A3, color))
+        channels = [
+            band.point(lambda value: 255 if value < 60 else 0)
+            for band in distance.split()
+        ]
+        same = ImageChops.multiply(ImageChops.multiply(*channels[:2]), channels[2])
+        left, top, right, bottom = same.getbbox()
+        # 只看框內 24px 以內，不看圖的圓角。
+        inside = same.crop((left + 24, top + 24, right - 24, bottom - 24))
+        assert ImageStat.Stat(inside).mean[0] > 254.9
+        # 圓角以外的邊也沒有被蓋住。
+        for edge in (
+            (left + 30, top + 4, right - 30, top + 12),
+            (left + 30, bottom - 12, right - 30, bottom - 4),
+            (left + 4, top + 30, left + 12, bottom - 30),
+            (right - 12, top + 30, right - 4, bottom - 30),
+        ):
+            assert ImageStat.Stat(same.crop(edge)).mean[0] > 254
+
+
+Fields = dict[str, str]
+FIRST, SECOND = "主流程", "第二種流程"
+
+
+def section(title: str, **fields: str) -> str:
+    lines = [f"{name}：{value}" for name, value in fields.items()]
+    return "\n".join([f"## {title}", *lines, "", ""])
+
+
+def poster_text(
+    *,
+    longest: bool,
+    users: int,
+    parts: int,
+    links: list[tuple[int, int, str]],
+    steps: int,
+    decisions: list[tuple[int, str]],
+    marks: int,
+    rows: tuple[int, int],
+    result: Fields,
+    planned: str = "否",
+) -> str:
+    """虛構的海報內容。每一段都是規則允許的最長或最短。
+
+    方塊的號碼：先是使用者，再是主體，再是部分。decisions 是（接在第幾步，再接到哪裡）。
+    """
+
+    def zh(maximum: int, minimum: int = 1) -> str:
+        return "字" * (maximum if longest else minimum)
+
+    def en(maximum: int, minimum: int = 1) -> str:
+        words = ("library " * 14)[: maximum if longest else minimum]
+        return words[:-1] + "y" if words.endswith(" ") else words
+
+    names = [letter + zh(7, 0) for letter in "甲乙丙丁戊己"[: users + 1 + parts]]
+    icons = ("AI", "資料庫", "聊天", "感測器")
+    text = ""
+    for title, zh_limits, en_limits in (
+        ("一句話介紹", (26, 8), (75, 10)),
+        ("問題", (40, 12), (110, 20)),
+        ("做法", (40, 12), (110, 20)),
+    ):
+        text += section(title, 中文=zh(*zh_limits), 英文=en(*en_limits))
+    for number, name in enumerate(names):
+        fields = {"中文": name, "英文": en(20), "做什麼": zh(10)}
+        if number < users:
+            text += section(f"使用者{number + 1}", **fields)
+        elif number == users:
+            fields["做什麼"] = zh(20)
+            text += section("主體", 圖示="網頁", **fields, 預計=planned)
+        else:
+            index = number - users
+            icon = icons[index - 1]
+            text += section(f"部分{index}", 圖示=icon, **fields, 預計=planned)
+    if any(flow == SECOND for _, _, flow in links):
+        text += section("兩種流程", 主流程=zh(6), 第二種流程=zh(6))
+    for number, (start, end, flow) in enumerate(links, 1):
+        text += section(
+            f"連線{number}",
+            從=names[start],
+            到=names[end],
+            中文=zh(8),
+            英文=en(20),
+            流程=flow,
+            預計=planned,
+        )
+    for number in range(1, steps + 1):
+        text += section(f"步驟{number}", 中文=zh(10), 英文=en(20), 預計=planned)
+    for number, (after, target) in enumerate(decisions, 1):
+        text += section(
+            f"判斷{number}",
+            接在=f"步驟{after}",
+            中文=zh(8),
+            英文=en(14),
+            可以=zh(3),
+            可以英文=en(6),
+            不行=zh(3),
+            不行英文=en(6),
+            不行時做=zh(8),
+            不行時做英文=en(20),
+            再接到=target,
+            預計=planned,
+        )
+    for picture in (1, 2):
+        for number, place in enumerate(("左上", "右下")[:marks], 1):
+            text += section(
+                f"海報畫面{picture}重點{number}",
+                位置=place,
+                中文=zh(10),
+                英文=en(24),
+                預計=planned,
+            )
+    for number in range(1, rows[0] + 1):
+        text += section(f"技術{number}", 用途=zh(6), 工具=zh(8), 英文=en(14))
+    text += section("測試結果", **result)
+    for number in range(1, rows[1] + 1):
+        text += section(f"接下來{number}", 時間=zh(6), 事=zh(10), 英文=en(16))
+    return text
+
+
+LONG_RESULT = {
+    "狀態": "有試用",
+    "數字": "100/120",
+    "中文": "字" * 16,
+    "英文": "library " * 4 + "libraryy",
+    "沒成功": "字" * 15,
+}
+SMALLEST = {
+    "longest": False,
+    "users": 1,
+    "parts": 1,
+    "links": [(0, 1, ""), (1, 2, "")],
+    "steps": 3,
+    "decisions": [],
+    "marks": 1,
+    "rows": (2, 1),
+    "result": {"狀態": "尚未測試"},
+}
+ONE_USER_FOUR_PARTS = {
+    "longest": True,
+    "users": 1,
+    "parts": 4,
+    "links": [
+        *((0, 1, ""), (1, 0, ""), (1, 2, ""), (2, 1, "")),
+        *((1, 3, ""), (3, 1, ""), (1, 4, ""), (1, 5, "")),
+    ],
+    "steps": 8,
+    # 一條往後跳到另一行，一條回到前面，圖裡用步驟的號碼表示。
+    "decisions": [(3, "步驟5"), (6, "步驟1")],
+    "marks": 2,
+    "rows": (4, 3),
+    "result": LONG_RESULT,
+    "planned": "是",
+}
+TWO_FLOWS = ONE_USER_FOUR_PARTS | {
+    "users": 2,
+    "parts": 3,
+    "links": [
+        *((0, 2, FIRST), (2, 0, FIRST), (1, 2, SECOND), (2, 3, FIRST)),
+        *((3, 2, FIRST), (2, 4, FIRST), (4, 2, FIRST), (2, 5, FIRST), (5, 2, FIRST)),
+    ],
+    "decisions": [(1, "步驟3"), (7, "結束")],
+    "planned": "否",
+}
+ONE_DECISION = SMALLEST | {
+    "longest": True,
+    "steps": 5,
+    "decisions": [(2, "步驟1")],
+    "result": {"狀態": "尚未測試", "中文": "字" * 16, "英文": "library plan"},
 }
 
 
-def write_poster(project: Path, longest: bool) -> None:
-    # 英文平均一個單字大約 5 個字母，這裡用 7 個字母。
-    lines = []
-    for part, (low, high, few, many) in LIMITS.items():
-        lines += [
-            f"## {part}",
-            f"中文：{'字' * (high if longest else low)}",
-            f"英文：{' '.join(['library'] * (many if longest else few))}",
-        ]
-    (project / YUXIU / "海報.md").write_text("\n".join(lines), "utf-8")
-
-
-@pytest.mark.parametrize("longest", [True, False])
-@pytest.mark.parametrize("screenshot", [(1600, 900), (900, 1600)])
-def test_every_allowed_length_fits(
-    complete_project: Path, screenshot: tuple[int, int], longest: bool
+@pytest.mark.parametrize(
+    ("content", "screenshot"),
+    [
+        (SMALLEST, (1600, 900)),
+        (SMALLEST, (900, 1600)),
+        (ONE_DECISION, (1600, 300)),
+        (ONE_USER_FOUR_PARTS, (1600, 900)),
+        (ONE_USER_FOUR_PARTS, (900, 1600)),
+        (TWO_FLOWS, (1600, 900)),
+    ],
+)
+def test_every_allowed_poster_fits(
+    complete_project: Path, content: dict, screenshot: tuple[int, int]
 ) -> None:
-    write_poster(complete_project, longest)
-    draw_picture(complete_project / "比賽文件/圖片/拍照畫面.png", screenshot, "#e2a15b")
-    confirm(complete_project, "海報", "看過畫面1")
+    """最少和最多的方塊、最短和最長的文字，海報和企劃書都放得下。"""
+    (complete_project / YUXIU / "海報.md").write_text(poster_text(**content), "utf-8")
+    draw_picture(complete_project / "比賽文件/圖片/海報拍照.png", screenshot, "#e2a15b")
+    confirm(complete_project, "海報", "看過海報畫面1")
+
+    result = run(complete_project, "check", "育秀盃")
+
+    assert result.returncode == 0, result.stdout
+
+
+def test_example_in_the_format_guide_is_complete(complete_project: Path) -> None:
+    """說明裡可以照抄的例子，真的能通過檢查。"""
+    guide = PROGRAM.parents[1] / "references/folder-format.md"
+    example = guide.read_text("utf-8").split("### 完整的例子")[1].split("```")[1]
+    (complete_project / YUXIU / "海報.md").write_text(example, "utf-8")
+    confirm(complete_project, "海報")
 
     result = run(complete_project, "check", "育秀盃")
 
@@ -164,27 +373,35 @@ def test_colours_and_text_change_the_poster_but_the_team_name_does_not(
     assert make()["海報"] != corners["暖陽"]
 
 
-def test_mock_main_picture_is_marked_on_the_poster(complete_project: Path) -> None:
-    edit(
-        complete_project, "圖片說明.md", "架的位置\n示意圖：否", "架的位置\n示意圖：是"
-    )
+@pytest.mark.parametrize("mocks", [("海報拍照",), ("海報拍照", "海報地圖")])
+def test_mock_pictures_are_marked_on_the_poster(
+    complete_project: Path, mocks: tuple[str, ...]
+) -> None:
+    for name in mocks:
+        edit(
+            complete_project,
+            "圖片說明.md",
+            f"檔案：{name}.png\n示意圖：否",
+            f"檔案：{name}.png\n示意圖：是",
+        )
     confirm(complete_project, "圖片說明")
 
     assert run(complete_project, "make", "育秀盃").returncode == 0
     assert has_mock_mark(open_output(complete_project, "YS24-0099_海報"))
 
 
-def test_poster_rules(complete_project: Path) -> None:
+def test_text_rules(complete_project: Path) -> None:
     edit(complete_project, "基本資料.md", "配色：晴空", "配色：彩虹")
     for old, new in (
         ("中文：拍一下書背，就知道書要放回哪裡", "中文：找書"),
-        ("英文：Snap a book spine and see exactly where it belongs", "英文："),
-        ("中文：用手機拍下書背", "中文：" + "字" * 17),
-        ("英文：Take a photo of the book spine", "英文：Take a 照片 now"),
-        ("中文：AI 讀出書名和索書號", "中文：Read the title"),
-        ("中文：三秒就知道位置，第一天就能幫忙", "中文：1. 三秒就知道位置"),
-        ("中文：一次拍好幾本，自動排出最短路線", "中文：一次拍 *好幾本* 書"),
-        ("## 亮點3", "## 亮點4"),
+        ("英文：Snap a book spine and see where it belongs", "英文："),
+        ("中文：用手機拍下書背", "中文：" + "字" * 11),
+        ("英文：Take a photo", "英文：Take a 照片"),
+        ("中文：AI 讀出索書號", "中文：Read title"),
+        ("中文：看書架位置", "中文：1. 看位置"),
+        ("中文：跟著地圖走", "中文：跟著 *地圖* 走"),
+        ("英文：See the shelf", "英文：See the shelf on the map"),
+        ("## 接下來2", "## 亮點3"),
     ):
         edit(complete_project, "海報.md", old, new)
     confirmed = run(complete_project, "check", "育秀盃", "--confirm", "海報")
@@ -193,25 +410,135 @@ def test_poster_rules(complete_project: Path) -> None:
     assert result.returncode == 1
     assert "配色不能是「彩虹」" in result.stdout
     for message in (
-        "一句話介紹（中文）：現在 2 字，要 10～24 字",
+        "一句話介紹（中文）：現在 2 字，要 8～26 字",
         "一句話介紹（英文）：還沒有內容",
-        "步驟1（中文）：現在 17 字，要 4～16 字",
+        "步驟1（中文）：現在 11 字，最多 10 字",
         "步驟1（英文）：英文裡有中文",
         "步驟2（中文）：這一段要用中文寫",
-        "亮點1（中文）只能寫一行，也不能加編號或記號",
-        "亮點2（中文）：不能用斜體",
-        "不認得標題「亮點4」",
-        "亮點3（中文）：還沒有內容",
+        "步驟3（中文）只能寫一行，也不能加編號或記號",
+        "步驟3（英文）：現在 24 個字母，最多 20 個字母",
+        "步驟4（中文）：不能用斜體",
+        "不認得標題「亮點3」",
     ):
         assert message in result.stdout
         # 記錄確認時就先提醒，不用等到檢查。
         assert message in confirmed.stdout
 
 
+NEW_LINK = "\n## 連線7\n從：{}\n到：{}\n中文：資料\n英文：Data\n預計：否\n\n## 步驟1"
+NEW_DECISION = (
+    "## 判斷2\n接在：{}\n中文：對嗎？\n英文：Right?\n可以：對\n可以英文：Yes\n"
+    "不行：不對\n不行英文：No\n再接到：{}\n預計：否\n\n## 海報畫面1重點1"
+)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        # 每一段
+        ("圖示：AI", "圖示：機器人", "部分1：圖示不能是「機器人」"),
+        ("圖示：AI", "圖示：", "部分1：還沒填「圖示」"),
+        ("## 步驟3", "## 步驟5", "步驟3是空的，但是步驟5有內容"),
+        ("位置：左上", "位置：旁邊", "海報畫面1重點1：位置不能是「旁邊」"),
+        ("做什麼：讀出書背的文字", "顏色：紅色", "不能設定「顏色」"),
+        ("做什麼：讀出書背的文字", "字體大小：80", "不能設定「字體大小」"),
+        # 架構圖
+        ("## 主體", "## 部分3", "主體：還沒填「圖示」"),
+        ("中文：館藏清單", "中文：語言模型", "部分1和部分2的中文名稱一樣"),
+        ("到：館藏清單", "到：書單", "連線4：「到」找不到叫「書單」的部分"),
+        ("到：館藏清單", "到：手機網頁", "連線4：起點和終點都是「手機網頁」"),
+        (
+            "\n## 步驟1",
+            NEW_LINK.format("小義工", "館藏清單"),
+            "連線7：畫不出「小義工」直接連到「館藏清單」的線",
+        ),
+        (
+            "\n## 步驟1",
+            (
+                "\n## 部分3\n圖示：聊天\n中文：聊天群組\n英文：Chat\n做什麼：通知大家\n"
+                "預計：是\n\n## 步驟1"
+            ),
+            "部分3「聊天群組」沒有連線",
+        ),
+        (
+            "中文：地圖\n英文：Map\n流程：",
+            "中文：地圖\n英文：Map\n流程：第二種流程",
+            "有連線是「第二種流程」，但是還沒寫「兩種流程」",
+        ),
+        (
+            "\n## 步驟1",
+            "\n## 兩種流程\n主流程：放書\n第二種流程：借書\n\n## 步驟1",
+            "寫了「兩種流程」，但是沒有連線是「第二種流程」",
+        ),
+        # 流程圖
+        ("接在：步驟2", "接在：步驟9", "判斷1：「接在」找不到「步驟9」"),
+        ("接在：步驟2", "接在：步驟4", "判斷1：接在最後一步步驟4的後面"),
+        ("再接到：步驟1", "再接到：重來", "判斷1：「再接到」找不到「重來」"),
+        ("不行時做英文：Ask to retake", "不行時做英文：", "只填了一個"),
+        (
+            "## 海報畫面1重點1",
+            NEW_DECISION.format("步驟2", "步驟1"),
+            "判斷2：步驟2後面已經有一個判斷",
+        ),
+        (
+            "## 海報畫面1重點1",
+            NEW_DECISION.format("步驟1", "步驟3"),
+            "判斷2：「不對」那條路直接接到後面的步驟3",
+        ),
+        # 實際畫面和測試結果
+        (
+            "## 海報畫面2重點1",
+            (
+                "## 海報畫面1重點2\n位置：左上\n中文：書名\n英文：Title\n預計：否\n\n"
+                "## 海報畫面2重點1"
+            ),
+            "海報畫面1的兩個重點都在「左上」",
+        ),
+        ("數字：46/50", "數字：很多", "測試結果：數字不能是「很多」"),
+        ("狀態：有試用", "狀態：", "測試結果：還沒填「狀態」"),
+        ("狀態：有試用", "狀態：尚未測試", "不能有「數字」"),
+    ],
+)
+def test_poster_rules(complete_project: Path, old: str, new: str, message: str) -> None:
+    edit(complete_project, "海報.md", old, new)
+
+    confirmed = run(complete_project, "check", "育秀盃", "--confirm", "海報")
+    result = run(complete_project, "make", "育秀盃")
+
+    assert result.returncode == 1
+    assert message in confirmed.stdout
+    assert message in result.stdout
+
+
+def test_unknown_icon_lists_the_names(complete_project: Path) -> None:
+    edit(complete_project, "海報.md", "圖示：AI", "圖示：LINE")
+
+    result = run(complete_project, "check", "育秀盃", "--confirm", "海報")
+
+    for name in ("人", "網頁", "資料庫", "聊天", "通用"):
+        assert f"「{name}」" in result.stdout
+    assert "沒有合適的就用「通用」" in result.stdout
+
+
+def test_too_many_and_too_few_blocks(complete_project: Path) -> None:
+    few = SMALLEST | {"parts": 0, "links": [(0, 1, ""), (1, 0, "")]}
+    many = ONE_USER_FOUR_PARTS | {
+        "links": [(1, part, "") for part in (0, 2, 2, 3, 3, 4, 4, 5, 5)]
+    }
+    path = complete_project / YUXIU / "海報.md"
+    for content, message in (
+        (few, "架構圖現在有 2 個方塊，要 3～6 個"),
+        (many, "架構圖的右邊放不下"),
+    ):
+        path.write_text(poster_text(**content), "utf-8")
+        result = run(complete_project, "check", "育秀盃", "--confirm", "海報")
+        assert message in result.stdout
+
+
 def test_title_that_is_too_long_for_the_poster(complete_project: Path) -> None:
     write_confirmed(complete_project, "作品名稱_中文", "很長的名稱" * 12)
 
-    assert_draft(complete_project, "[海報] 文字太長，一張 A3 放不下")
+    assert_draft(complete_project, "[海報] 作品名稱放不下", "縮短「文字/作品名稱")
 
 
 def test_missing_picture_and_changed_poster_text_make_a_draft(

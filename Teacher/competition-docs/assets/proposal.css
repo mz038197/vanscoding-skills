@@ -1,4 +1,4 @@
-/* 主辦規定 12 級字。所有文字最小都是 12pt。 */
+/* 主辦規定 12 級字。文字最小都是 12pt，只有架構圖裡的字可以小到 9pt。 */
 @page {
   size: A4 portrait;
   margin: 20mm 20mm 18mm;
@@ -50,6 +50,10 @@ img { display: block; max-width: 100%; border: 0.2mm solid #d5dce2; }
 figcaption { margin-top: 1mm; }
 .wide figure { width: 100%; }
 .wide img { max-height: 105mm; }
+/* 架構圖用海報的像素畫好，再縮小：60px 的字印出來是 9pt。 */
+.architecture { margin-top: 4mm; }
+.architecture .drawing { transform-origin: 0 0; text-align: left; line-height: 1.2; overflow-wrap: normal; }
+.architecture .key { justify-content: flex-end; margin-bottom: 40px; }
 .screens figure { max-width: 100%; }
 .screens img { max-height: 95mm; }
 .screens figcaption { width: 0; min-width: 100%; }

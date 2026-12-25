@@ -196,7 +196,7 @@ vanscoding-skills/                     # Monorepo 根目錄
 | **peas-workshop-advanced-coach** | 凡思 Workshop Bridge 教練 | **WG-13～22** 路由／狀態機：依 `references/bridge/` 逐關卡 handoff；WG-13～21 可選直接實作或引導釐清；**WG-22** 契約優先拆檔 `agent_core.py` + `main.py` |
 | **fadou-ai-exam-coach** | 法鬥超人｜AI 素養認證備考 | 資策會 III 複習、專項練習、**50 題網頁模擬考**（`build_mock_exam.py --open`）、錯題解析；上傳版題庫、反套題 |
 | **netlify-publish** | 課堂 Netlify 發佈 | 本機靜態檔／`dist` 上傳；學生只在瀏覽器授權；一律 `--prod`；缺 `index.html` 時複製首頁檔 |
-| **competition-docs** | 育秀盃比賽文件 | 引導學生回答 15 題並照回答追問，再確認文字和圖片；小程式排版並產生企劃書 PDF、作品說明、A3 海報和 2 張作品圖片，再檢查規則。學生用 zip 安裝，見[下面的步驟](#competition-docs-zip) |
+| **competition-docs** | 育秀盃比賽文件 | 引導學生回答 15 題並照回答追問，再確認文字和圖片；小程式畫系統架構圖和功能流程圖，產生企劃書 PDF、作品說明、A3 攤位海報和 2 張作品圖片，再檢查規則。學生用 zip 安裝，見[下面的步驟](#competition-docs-zip) |
 
 > `vcstage` skill 已搬到 [vcstage](https://github.com/mz038197/vcstage) repo，原始碼以該 repo 為準。
 
