@@ -73,7 +73,7 @@ vanscoding-skills/                     # Monorepo 根目錄
 │   ├── peas-workshop-advanced-coach/  # 凡思 Workshop Bridge 教練（WG-13～22 路由、bridge 卡、WG-22 拆檔）
 │   ├── fadou-ai-exam-coach/           # 法鬥超人｜AI 素養認證備考（網頁 50 題模擬考、複習、專項）
 │   ├── netlify-publish/               # 課堂靜態檔發佈到 Netlify（ticket login、一律 prod）
-│   └── competition-docs/              # 育秀盃比賽文件引導（企劃書 PDF、海報、作品圖片、規則檢查）
+│   └── competition-docs/              # 育秀盃和扶輪盃比賽文件引導（企劃書 PDF、海報、作品圖片、規則檢查）
 │
 └── Productivity/                      # 🚀 生產力工具整合
     ├── google-email/                  # Gmail 電子郵件管理
@@ -196,7 +196,7 @@ vanscoding-skills/                     # Monorepo 根目錄
 | **peas-workshop-advanced-coach** | 凡思 Workshop Bridge 教練 | **WG-13～22** 路由／狀態機：依 `references/bridge/` 逐關卡 handoff；WG-13～21 可選直接實作或引導釐清；**WG-22** 契約優先拆檔 `agent_core.py` + `main.py` |
 | **fadou-ai-exam-coach** | 法鬥超人｜AI 素養認證備考 | 資策會 III 複習、專項練習、**50 題網頁模擬考**（`build_mock_exam.py --open`）、錯題解析；上傳版題庫、反套題 |
 | **netlify-publish** | 課堂 Netlify 發佈 | 本機靜態檔／`dist` 上傳；學生只在瀏覽器授權；一律 `--prod`；缺 `index.html` 時複製首頁檔 |
-| **competition-docs** | 育秀盃比賽文件 | 引導學生回答 15 題並照回答追問，再確認文字和圖片；小程式畫系統架構圖和功能流程圖，產生企劃書 PDF、作品說明、A3 攤位海報和 2 張作品圖片，再檢查規則。學生用 `npx skills add` 安裝，見[下面的步驟](#competition-docs-install) |
+| **competition-docs** | 育秀盃和扶輪盃比賽文件 | 引導學生回答固定的題目（育秀盃 15 題，扶輪盃 11 題）並照回答追問，再確認文字和圖片。育秀盃：小程式畫系統架構圖和功能流程圖，產生企劃書 PDF、作品說明、A3 攤位海報和 2 張作品圖片。扶輪盃：小程式填好老師給的海報 pptx。兩個比賽都會檢查規則，共同的題目只答一次。學生用 `npx skills add` 安裝，見[下面的步驟](#competition-docs-install) |
 
 > `vcstage` skill 已搬到 [vcstage](https://github.com/mz038197/vcstage) repo，原始碼以該 repo 為準。
 
@@ -204,7 +204,7 @@ vanscoding-skills/                     # Monorepo 根目錄
 
 **學生怎麼用 competition-docs**
 
-電腦要有 [Node.js](https://nodejs.org/)（安裝指令 `npx` 需要它）、[Google Chrome](https://www.google.com/chrome/) 和一個 Coding Agent。沒有 uv 時，Coding Agent 會說明怎麼安裝。
+電腦要有 [Node.js](https://nodejs.org/)（安裝指令 `npx` 需要它）和一個 Coding Agent。育秀盃還要 [Google Chrome](https://www.google.com/chrome/)。沒有 uv 時，Coding Agent 會說明怎麼安裝。
 
 1. 打開你的專案資料夾。只有想法、還沒有專案的話，先建立一個空的資料夾。
 2. 在那個資料夾打開終端機，執行下面的指令。問安裝範圍時選 **Project**，問工具時選你用的 Coding Agent：
@@ -213,9 +213,10 @@ vanscoding-skills/                     # Monorepo 根目錄
    npx skills add mz038197/vanscoding-skills/Teacher/competition-docs
    ```
 
-3. 用 Coding Agent 打開同一個資料夾，說：「用 competition-docs 這個 skill，我要準備育秀盃」。
-4. Coding Agent 找不到這個 skill 時，把它關掉再打開，再說一次。還是找不到時，改說：「讀 .agents/skills/competition-docs/SKILL.md，我要準備育秀盃」。專案裡沒有 `.agents/skills/competition-docs` 時，把 `.agents` 換成 `.claude`。
+3. 用 Coding Agent 打開同一個資料夾，說：「用 competition-docs 這個 skill，我要準備育秀盃」。扶輪盃時說「我要準備扶輪盃」，兩個都參加時說「我要準備育秀盃和扶輪盃」。
+4. Coding Agent 找不到這個 skill 時，把它關掉再打開，再說一次。還是找不到時，改說：「讀 .agents/skills/competition-docs/SKILL.md，我要準備育秀盃」，比賽的名稱一樣換掉。專案裡沒有 `.agents/skills/competition-docs` 時，把 `.agents` 換成 `.claude`。
 5. Coding Agent 可能會問能不能執行 `competition_docs.py`（例如要在沙箱外執行 `uv`）。這是 skill 的小程式，可以允許。
+6. 參加扶輪盃時，向老師拿海報的 pptx，直接放進 `比賽文件/`。組別、學校和組員由你自己在 PowerPoint 填，Coding Agent 不會讀這個檔案。
 
 要更新時，在同一個資料夾執行 `npx skills update competition-docs -p`。`比賽文件/` 裡的內容不會改。
 
@@ -551,7 +552,7 @@ The repository is organized into nine categories:
   - peas-llm-wiki-coach: Fansi LLM Wiki setup coach — project-root Karpathy-mode `raw/` + `wiki/`; step-scripts; Step 5 ingest via Agent Studio right panel (same script as core `llm-wiki-coach`)
   - peas-vtuber-coach: Fansi VTuber MVP coach — Agent Studio right-panel PNGtuber (idle/thinking/talking GIF + built-in TTS); step-scripts, one step at a time, ChatGPT/Gemini for assets, Prompt A/B via coding agent
   - peas-capstone-report: Fansi Agent Studio capstone MD/PPT/DOCX deliverables with architecture diagrams
-  - competition-docs: 育秀盃 competition documents — fixed topics with follow-up questions, then programs make the proposal PDF, poster and pictures and check the rules
+  - competition-docs: 育秀盃 and 扶輪盃 competition documents — fixed topics with follow-up questions, then programs make the 育秀盃 proposal PDF, poster and pictures, or fill the 扶輪盃 poster pptx, and check the rules
   - peas-workshop-advanced-coach: Fansi Workshop Bridge coach — WG-13–22 router/state machine via `references/bridge/` cards; WG-22 contract-first split of `agent_core.py` + `main.py`
   - fadou-ai-exam-coach: Fadou AI literacy exam coach — III certification review, drill practice, 50-question web mock exam (`build_mock_exam.py --open`), wrong-answer review
   - netlify-publish: Classroom static-file publish to Netlify — ticket login in the student's browser, always `--prod`, copy homepage to `index.html` when missing
@@ -651,7 +652,7 @@ Each skill is self-contained with its own SKILL.md, scripts (where applicable), 
 | **peas-workshop-advanced-coach** | Fansi Workshop Bridge coach | **WG-13–22** — progress scan via `wg_milestone_checklist.md`, route to one `references/bridge/` card; WG-22 contract-first split of `agent_core.py` + `main.py` |
 | **fadou-ai-exam-coach** | Fadou AI literacy exam coach | III certification review, drill practice, **50-question web mock exam** with auto-open browser; upload-safe question banks, anti-leak rules |
 | **netlify-publish** | Classroom Netlify publish | Upload local static files / `dist`; student authorizes in their own browser; always `--prod`; copy homepage to `index.html` if missing |
-| **competition-docs** | 育秀盃 competition documents | Guides a student team through 15 fixed topics and asks follow-up questions from their answers; programs make the proposal PDF, the entry text, the A3 poster and 2 pictures, and check the rules. Students install it with `npx skills add`, see [the steps](#competition-docs-install-en) |
+| **competition-docs** | 育秀盃 and 扶輪盃 competition documents | Guides a student team through fixed topics (15 for 育秀盃, 11 for 扶輪盃) and asks follow-up questions from their answers. For 育秀盃, programs make the proposal PDF, the entry text, the A3 poster and 2 pictures. For 扶輪盃, a program fills the poster pptx that the teacher supplies. Programs check the rules of both, and the student answers a shared topic one time. Students install it with `npx skills add`, see [the steps](#competition-docs-install-en) |
 
 > The `vcstage` skill moved to the [vcstage](https://github.com/mz038197/vcstage) repo. That repo holds its source.
 
@@ -659,7 +660,7 @@ Each skill is self-contained with its own SKILL.md, scripts (where applicable), 
 
 **How students use competition-docs**
 
-The computer needs [Node.js](https://nodejs.org/) (the install command `npx` uses it), [Google Chrome](https://www.google.com/chrome/) and a coding agent. If `uv` is missing, the coding agent tells the student how to install it.
+The computer needs [Node.js](https://nodejs.org/) (the install command `npx` uses it) and a coding agent. 育秀盃 also needs [Google Chrome](https://www.google.com/chrome/). If `uv` is missing, the coding agent tells the student how to install it.
 
 1. Open the project folder. With only an idea and no project, make an empty folder first.
 2. Open a terminal in that folder and run the command below. Select **Project** as the scope, and select your coding agent:
@@ -668,9 +669,10 @@ The computer needs [Node.js](https://nodejs.org/) (the install command `npx` use
    npx skills add mz038197/vanscoding-skills/Teacher/competition-docs
    ```
 
-3. Open the same folder with the coding agent and say: 「用 competition-docs 這個 skill，我要準備育秀盃」.
-4. If the coding agent does not find the skill, close it, open it again and say the sentence again. If it still does not find the skill, say: 「讀 .agents/skills/competition-docs/SKILL.md，我要準備育秀盃」. If the project has no `.agents/skills/competition-docs`, change `.agents` to `.claude`.
+3. Open the same folder with the coding agent and say: 「用 competition-docs 這個 skill，我要準備育秀盃」. For 扶輪盃, say 「我要準備扶輪盃」. For both, say 「我要準備育秀盃和扶輪盃」.
+4. If the coding agent does not find the skill, close it, open it again and say the sentence again. If it still does not find the skill, say: 「讀 .agents/skills/competition-docs/SKILL.md，我要準備育秀盃」, with the same change of the competition name. If the project has no `.agents/skills/competition-docs`, change `.agents` to `.claude`.
 5. The coding agent can ask for permission to run `competition_docs.py`. For example, it can ask to run `uv` outside its sandbox. This is the program of the skill, and you can allow it.
+6. For 扶輪盃, get the poster pptx from the teacher and put it directly in `比賽文件/`. Fill 組別, 學校 and 組員 in PowerPoint yourself. The coding agent does not read this file.
 
 To update the skill, run `npx skills update competition-docs -p` in the same folder. It does not change the content of `比賽文件/`.
 
