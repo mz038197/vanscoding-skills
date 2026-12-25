@@ -104,8 +104,18 @@ def test_the_real_zip_runs_in_a_student_project(tmp_path: Path) -> None:
     shutil.unpack_archive(clone / "dist/competition-docs.zip", project)
 
     result = subprocess.run(
-        ["uv", "run", "--quiet", f"{ROOT}scripts/competition_docs.py", "init", "育秀盃"],
-        cwd=project, capture_output=True, timeout=180, check=False,
+        [
+            "uv",
+            "run",
+            "--quiet",
+            f"{ROOT}scripts/competition_docs.py",
+            "init",
+            "育秀盃",
+        ],
+        cwd=project,
+        capture_output=True,
+        timeout=180,
+        check=False,
     )
 
     assert result.returncode == 0, result.stderr.decode("utf-8", "replace")

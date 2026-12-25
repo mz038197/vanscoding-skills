@@ -53,6 +53,13 @@ def everything_written(project: Path) -> str:
         "臺東海風高中的",
         "ian-moss",
         "Ian_Moss",
+        "海風(高中)",
+        "海風（高中）",
+        "「海風」高中",
+        '海"風高中',
+        "SBHSs",
+        "SBHSStudent",
+        "TheSBHS",
     ],
 )
 def test_simple_variations_of_a_name_are_found(
@@ -77,6 +84,8 @@ def test_simple_variations_of_a_name_are_found(
         ("Ina", "we put it in a library，中文"),
         ("Ian", "Brian 是別的字，中文"),
         ("101", "一共有 2101 本書"),
+        ("NTU", "CENTURY 和 NTUC 是別的字"),
+        ("海風高中", "窗外有海風。高中生在看書"),
     ],
 )
 def test_a_name_inside_another_english_word_is_not_a_name(

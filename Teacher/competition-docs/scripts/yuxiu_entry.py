@@ -36,6 +36,8 @@ class TextRule:
     unit: str = "字"
     one_line: bool = False
     english: bool = False
+    # 可以只寫「無」或「沒有」。
+    may_be_none: bool = False
 
 
 TEXTS = {
@@ -49,8 +51,18 @@ TEXTS = {
     "執行計劃": TextRule("執行計劃（使用 AI 工具、執行方法）", 200, 300),
     "功能介紹": TextRule("功能介紹、系統架構、操作介面、規格說明", 400, 600),
     "預期結果": TextRule("預期結果、用途、影響、效益（含商業或服務模式）", 200, 300),
-    "其它競賽": TextRule("參與其它競賽、修改舊作說明（沒有就寫「無」）"),
+    "其它競賽": TextRule(
+        "參與其它競賽、修改舊作說明（沒有就寫「無」）", may_be_none=True
+    ),
 }
+NONE = ("無", "沒有")
+# 整段只有這些字時，是暫時的文字，不是內容。「尚未成功隊」不算。
+PLACEHOLDER = re.compile(
+    r"(還沒|還未|尚未|未)(有|取名|命名|決定|確定|想好|想到|填寫?|寫好?)?"
+    r"|未定|暫定|待(定|補|填|寫|決定|確認|確定|命名|取名|補充)"
+    r"|不知道|不確定|無|沒有|暫無|tbd|tba|todo|n/?a|none|untitled",
+    re.IGNORECASE,
+)
 
 POSTER_FILE = "海報.md"
 # 海報的每一段有中文和英文。長度是照海報的版面訂的，評審站著也看得完。
@@ -228,9 +240,10 @@ def load(workspace: Workspace, names: Names) -> tuple[Entry, list[Problem]]:
     problems += _load_texts(workspace, entry, names)
     problems += _load_pictures(workspace, entry, names)
     problems += _load_poster(workspace, entry, names)
-    if entry.info.get("舊作聲明") == "採用" and entry.texts.get("其它競賽", "").rstrip(
-        "。"
-    ) in ("無", "沒有"):
+    if (
+        entry.info.get("舊作聲明") == "採用"
+        and _bare(entry.texts.get("其它競賽", "")) in NONE
+    ):
         problems.append(
             Problem(
                 "文字/其它競賽.md",
@@ -239,6 +252,17 @@ def load(workspace: Workspace, names: Names) -> tuple[Entry, list[Problem]]:
             )
         )
     return entry, problems
+
+
+def _bare(text: str) -> str:
+    """拿掉前後的標點、記號和空白。只有標點時是空的。"""
+    return re.sub(r"^[\W_]+|[\W_]+$", "", unicodedata.normalize("NFKC", text))
+
+
+def _is_placeholder(text: str) -> bool:
+    """「還沒取名」或「???」這種暫時的文字。"""
+    bare = _bare(text)
+    return not bare or PLACEHOLDER.fullmatch(bare) is not None
 
 
 def _name_problems(
@@ -276,7 +300,7 @@ def _load_info(folder: Path, entry: Entry, names: Names) -> list[Problem]:
         valid = {
             # 競賽編號會變成檔名，所以也擋掉「還沒拿到」這種暫時的文字。
             "競賽編號": re.fullmatch(r"(?=.*[0-9])[A-Za-z0-9_-]+", value),
-            "隊伍名稱": value,
+            "隊伍名稱": value and not _is_placeholder(value),
             "舊作聲明": value in DECLARATIONS,
             "配色": value in PALETTES,
         }[name]
@@ -304,6 +328,14 @@ def content_problems(name: str, text: str, names: Names) -> list[Problem]:
         return _parse_pictures(text, names)[1]
     file = f"文字/{name}.md"
     return _rule_problems(TEXTS[name], file, text) + _name_problems(names, file, text)
+
+
+def is_empty(name: str, text: str) -> bool:
+    """一個可以確認的檔案，學生還沒有寫任何內容。"""
+    if name in ("海報", "圖片說明"):
+        # 標題和後面空白的「欄位：」是範本的，不是內容。
+        text = re.sub(r"^\s*(#.*|[^：:\n]*[：:]\s*)$", "", text, flags=re.MULTILINE)
+    return not text.strip()
 
 
 def _parse_poster(
@@ -348,6 +380,14 @@ def _rule_problems(
     if not text:
         return [
             Problem(where, f"{part}還沒有內容", f"寫好「{rule.label}」，再請學生確認。")
+        ]
+    if _is_placeholder(text) and not (rule.may_be_none and _bare(text) in NONE):
+        return [
+            Problem(
+                where,
+                f"{part or '這'}是暫時的文字「{text}」",
+                f"寫好「{rule.label}」，再請學生確認。還沒決定就留空白。",
+            )
         ]
     problems = [
         Problem(
@@ -447,14 +487,30 @@ def _parse_pictures(
     """每張圖片的欄位，沒有填的可以不放的圖片不在裡面。"""
     sections, problems = parse_fields(text, PICTURES_FILE, PICTURE_FIELDS, names.quote)
     pictures = {}
-    for title in PICTURE_FIELDS:
+    for title, required in PICTURE_FIELDS.items():
         fields = sections[title].fields if title in sections else {}
         if title in OPTIONAL_PICTURES and not any(fields.values()):
             continue
         pictures[title] = fields
-        problems += _name_problems(
-            names, PICTURES_FILE, fields.get("說明", ""), f"{title}：說明"
-        )
+        problems += [
+            Problem(PICTURES_FILE, f"{title}：還沒填「{name}」", PICTURE_FIXES[name])
+            for name in required
+            if not fields.get(name)
+        ]
+        mock = fields.get("示意圖", "")
+        if mock and mock not in MOCK_VALUES:
+            problems.append(
+                Problem(
+                    PICTURES_FILE,
+                    f"{title}：示意圖不能是「{names.quote(mock)}」",
+                    PICTURE_FIXES["示意圖"],
+                )
+            )
+        if caption := fields.get("說明", ""):
+            part = f"{title}：說明"
+            rule = TextRule(part, one_line=True)
+            problems += _rule_problems(rule, PICTURES_FILE, caption, part)
+            problems += _name_problems(names, PICTURES_FILE, caption, part)
     return pictures, problems
 
 
@@ -487,28 +543,18 @@ PICTURE_FIXES = {
     "說明": "用一句話說明圖片裡有什麼。",
     "示意圖": "不是作品真的畫面就填「是」，真的截圖填「否」。",
 }
+MOCK_VALUES = ("是", "否")
 
 
 def _load_picture(
     workspace: Workspace, title: str, fields: dict[str, str], names: Names
 ) -> tuple[list[Problem], Picture | None]:
-    problems = [
-        Problem(PICTURES_FILE, f"{title}：還沒填「{name}」", PICTURE_FIXES[name])
-        for name in PICTURE_FIELDS[title]
-        if name != "檔案" and not fields.get(name)
-    ]
-    mock = fields.get("示意圖", "")
-    if mock and mock not in ("是", "否"):
-        problems.append(
-            Problem(
-                PICTURES_FILE,
-                f"{title}：示意圖不能是「{names.quote(mock)}」",
-                PICTURE_FIXES["示意圖"],
-            )
-        )
+    """圖片檔案的問題，和可以放進文件的圖片。欄位的問題在 _parse_pictures。"""
+    if not fields.get("檔案"):
+        return [], None
     path = _find_picture(workspace, title, fields, names)
     if isinstance(path, Problem):
-        return [path, *problems], None
+        return [path], None
     # 圖片換過以後，內容的指紋不同，要重新確認。
     seen = workspace.is_confirmed(_seen_key(title), path.read_bytes())
     unseen = Problem(
@@ -519,11 +565,13 @@ def _load_picture(
         f"請學生打開「{FOLDER_NAME}/{PICTURES}」裡的這張圖片，看圖片裡有沒有學校、系所、"
         f"老師或組員的名字。沒有的話，執行 check {NAME} --confirm {SEEN}{title}。",
     )
-    if problems:
-        return problems + ([] if seen else [unseen]), None
-    picture = Picture(path, names.mask(fields["說明"]), mock == "是")
+    problems = [] if seen else [unseen]
+    mock = fields.get("示意圖")
+    needs_mock = "示意圖" in PICTURE_FIELDS[title]
+    if not fields.get("說明") or (needs_mock and mock not in MOCK_VALUES):
+        return problems, None
     # 還沒看過的圖片也放進草稿，學生才看得到版面。
-    return [] if seen else [unseen], picture
+    return problems, Picture(path, names.mask(fields["說明"]), mock == "是")
 
 
 def _find_picture(

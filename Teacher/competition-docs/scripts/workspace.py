@@ -19,6 +19,10 @@ OUTPUT = "產生的檔案"
 CONFIRMATIONS = "確認紀錄.json"
 GENERATED = "產生紀錄.json"
 
+# 兩個比賽共用的檔案和它的範本。Coding Agent 寫內容，小程式只在缺少時建立。
+ASSETS = Path(__file__).resolve().parents[1] / "assets"
+SHARED_FILES = {"進度.md": "progress.md", "共用答案.md": "shared-answers.md"}
+
 GITIGNORE_COMMENT = "# 這些檔案有學校和人的名字，不要放進 git"
 GITIGNORE_RULES = ["名字檔*", "*.[pP][pP][tT][xX]"]
 
@@ -156,15 +160,19 @@ class Workspace:
     def create(self, competition: str, templates: dict[str, str]) -> list[str]:
         """建立資料夾，只寫還沒有的檔案。回傳新建立的檔案。
 
-        templates 的檔名從「比賽文件」開始算。
+        templates 是這個比賽的檔案，檔名從「比賽文件」開始算。
         """
+        shared = {
+            name: (ASSETS / asset).read_text("utf-8")
+            for name, asset in SHARED_FILES.items()
+        }
         if self.root.exists() and not self.root.is_dir():
             raise Stop(f"已經有一個檔案叫「{FOLDER_NAME}」。請先把它改名，再執行一次。")
         for folder in (self.root / PICTURES, self.root / competition / OUTPUT):
             folder.mkdir(parents=True, exist_ok=True)
         self._protect_names()
         created = []
-        for name, content in templates.items():
+        for name, content in (shared | templates).items():
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             if not path.exists():
@@ -213,10 +221,12 @@ class Workspace:
             records[key] = {"指紋": fingerprint(content), "確認時間": now}
         _write_json(self.root / CONFIRMATIONS, records)
 
-    def write_outputs(self, competition: str, files: dict[str, bytes]) -> list[Path]:
-        """刪掉上一次產生的檔案，再寫入新的，學生才不會交錯。
+    def write_outputs(
+        self, competition: str, files: dict[str, bytes], old_checklist: Path
+    ) -> list[Path]:
+        """刪掉上一次產生的檔案和清單，再寫入新的，學生才不會交錯。
 
-        只刪紀錄裡有的檔案，學生自己放的檔案不會動。
+        只刪紀錄裡有的檔案，學生自己放的檔案不會動。名稱一樣時，什麼都不改就停下來。
         """
         folder = self.root / competition / OUTPUT
         folder.mkdir(exist_ok=True)
@@ -227,6 +237,22 @@ class Workspace:
             old = {name for name in names if Path(name).name == name}
         except (OSError, ValueError, TypeError, RecursionError):
             generated, old = {}, set()
+        # Windows 不分大小寫，所以比對時也不分。
+        ours = {name.casefold() for name in old}
+        wanted = {name.casefold() for name in files}
+        taken = sorted(
+            path.name
+            for path in folder.iterdir()
+            if path.name.casefold() in wanted - ours
+        )
+        if taken:
+            raise Stop(
+                f"「{FOLDER_NAME}/{competition}/{OUTPUT}」裡有不是小程式這次記錄的檔案，"
+                f"名稱和要產生的檔案一樣：{'、'.join(taken)}。\n"
+                "沒有改任何檔案。請學生先把它改名或移到別的資料夾，再執行一次。"
+            )
+        # 中途停下來時，不留下和檔案不合的舊清單。
+        old_checklist.unlink(missing_ok=True)
         # 先記錄新舊兩邊的檔名。中途停下來時，下一次還是刪得到舊的檔案。
         _write_json(record, generated | {competition: sorted(old | set(files))})
         # 先刪再寫：Windows 不分大小寫，只改大小寫的競賽編號會是同一個檔案。

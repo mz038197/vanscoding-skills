@@ -20,8 +20,10 @@ HIDDEN = "（名字）"
 HIDDEN_ALL = "（名字檔有問題，先不顯示）"
 MINIMUM = 2
 
-# 比對時跳過的字：Markdown 記號、連字號、間隔號、句點和撇號。空白也會跳過。
-SKIPPED = set("*_~`#>\\|-‐‑‒–.'’·•‧・")
+# 比對時跳過的字：Markdown 記號、連字號、間隔號、句點、撇號和引號。
+SKIPPED = set("*_~`#>\\|-‐‑‒–.'’·•‧・\"")
+# 也跳過這些種類的字：重音、看不見的控制字元、空白、括號和成對的引號。
+SKIPPED_KINDS = ("M", "C", "Z", "Ps", "Pe", "Pi", "Pf")
 LABEL = re.compile(r"\s*(?:\d{1,3}[.)、]|[-*+•]\s)\s*")
 SEPARATORS = re.compile(r"[:：、,，;；/／()（）【】「」]")
 # 學生可能寫「老師：」或把「老師」單獨寫一行。這些詞不是名字，不然文件裡每個「老師」都會被找到。
@@ -132,8 +134,12 @@ class Names:
                 end = places[index + len(name.folded) - 1] + 1
                 words = len(text[start:end].split())
                 if not (
-                    _is_one_word(text[start - 1 : start + 1])
-                    or _is_one_word(text[end - 1 : end + 1])
+                    _is_inside_word(text, start)
+                    # 「NTUs」是 NTU 加上字尾。
+                    or (
+                        _is_inside_word(text, end)
+                        and not (text[start:end].isupper() and text[end].islower())
+                    )
                     # 「S B H S」這樣每個字母都分開時，還是名字。
                     or (name.tight and words not in (1, len(name.folded)))
                 ):
@@ -162,19 +168,26 @@ def _fold(text: str) -> tuple[str, list[int]]:
     places = []
     for place, original in enumerate(text):
         for char in unicodedata.normalize("NFKD", original).casefold():
-            # M 是重音，C 是看不見的控制字元，Z 是空白。
-            if char in SKIPPED or unicodedata.category(char)[0] in "MCZ":
+            if char in SKIPPED or unicodedata.category(char).startswith(SKIPPED_KINDS):
                 continue
             folded.append("台" if char == "臺" else char)
             places.append(place)
     return "".join(folded), places
 
 
-def _is_one_word(pair: str) -> bool:
-    """兩個相鄰的字屬於同一個英文單字或同一個數字。「myName」的 y 和 N 不算。"""
-    pair = unicodedata.normalize("NFKC", pair)
-    if len(pair) != 2 or not pair.isascii():
+def _is_inside_word(text: str, place: int) -> bool:
+    """place 前後的字屬於同一個英文單字或同一個數字。
+
+    「myName」在 N 的前面、「NTUStudent」在 S 的前面，都是新的單字。
+    """
+    if not 0 < place < len(text):
         return False
-    if pair.isdigit():
+    before, after = (unicodedata.normalize("NFKC", c) for c in text[place - 1 :][:2])
+    if not (before + after).isascii():
+        return False
+    if before.isdigit() and after.isdigit():
         return True
-    return pair.isalpha() and not (pair[0].islower() and pair[1].isupper())
+    new_word = after.isupper() and (
+        before.islower() or text[place + 1 : place + 2].islower()
+    )
+    return before.isalpha() and after.isalpha() and not new_word
