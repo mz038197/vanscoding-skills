@@ -2,12 +2,13 @@
 
 import re
 import sys
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
 from helpers import REPO, run
 from pptx import Presentation
-from rotary_helpers import DRAFT, TEMPLATE, TEXTS, added, make_template, text_of
+from rotary_helpers import DRAFT, TEMPLATE, TEXTS, make_template, ours
 
 SKILL = REPO / "Teacher/competition-docs"
 
@@ -145,36 +146,48 @@ def stop_rows() -> dict[str, list[str]]:
     return {cell: re.findall(r"「(.+?)」", cell) for cell in cells if "「" in cell}
 
 
-def change_text_in_powerpoint(path: Path) -> None:
+def change_in_powerpoint(path: Path, case: str) -> None:
     presentation = Presentation(path)
-    (title,) = [
-        shape
-        for shape in presentation.slides[0].shapes
-        if shape.shape_type != 6 and text_of(shape) == TEXTS["研究題目"]
-    ]
-    title.text_frame.text = "自己改的題目"
+    slide = presentation.slides[0]
+    if case == "edited":
+        ours(slide, "研究題目").text_frame.text = "自己改的題目"
+    elif case == "picture":
+        ours(slide, "架構圖").crop_left = 0.2
+    elif case == "copy":
+        copied = deepcopy(ours(slide, "研究題目")._element)
+        slide.shapes._spTree.append(copied)
     presentation.save(path)
 
 
+def folder_format_stops() -> list[str]:
+    """folder-format.md 的「扶輪盃」裡，小程式停下來的每一種情況。"""
+    text = (SKILL / "references/folder-format.md").read_text("utf-8")
+    table = text.split("結束碼是 2，不改任何檔案：")[1].split("\n\n")[1]
+    return [line.split("|")[1].strip() for line in table.splitlines()[2:]]
+
+
 @pytest.mark.parametrize(
-    ("case", "words"),
+    ("case", "words", "row"),
     [
-        ("missing", "裡沒有扶輪盃的 pptx"),
-        ("two", "不知道要填哪一個"),
-        ("version", "認得的版本不一樣"),
-        ("broken", "檔案可能壞了"),
+        ("missing", "裡沒有扶輪盃的 pptx", "沒有 pptx"),
+        ("two", "不知道要填哪一個", "兩個以上的 pptx"),
+        ("version", "認得的版本不一樣", "版本不對"),
+        ("broken", "檔案可能壞了", "打不開 pptx"),
         pytest.param(
             "open",
             "正在使用它",
+            "正在使用檔案",
             marks=pytest.mark.skipif(
                 sys.platform != "win32", reason="只有 Windows 會鎖住打開的檔案"
             ),
         ),
-        ("edited", "在 PowerPoint 裡改過"),
+        ("edited", "在 PowerPoint 裡改過", "填的文字在 PowerPoint 裡改過"),
+        ("picture", "在 PowerPoint 裡換過或裁切過", "圖片在 PowerPoint 裡換過"),
+        ("copy", "在 PowerPoint 裡做的複本", "做的複本"),
     ],
 )
-def test_rotary_guide_has_one_row_for_each_stop(
-    rotary_project: Path, case: str, words: str
+def test_guides_have_one_row_for_each_stop(
+    rotary_project: Path, case: str, words: str, row: str
 ) -> None:
     path = rotary_project / "比賽文件" / TEMPLATE
     if case == "missing":
@@ -185,10 +198,9 @@ def test_rotary_guide_has_one_row_for_each_stop(
         make_template(path, slides=2)
     elif case == "broken":
         path.write_bytes(b"not a pptx")
-    elif case == "edited":
+    elif case != "open":
         assert run(rotary_project, "make", "扶輪盃").returncode == 0
-        assert added(path)
-        change_text_in_powerpoint(path)
+        change_in_powerpoint(path, case)
 
     if case == "open":
         with path.open("rb"):
@@ -203,6 +215,54 @@ def test_rotary_guide_has_one_row_for_each_stop(
         if any(phrase in result.stderr for phrase in phrases)
     ]
     assert len(found) == 1 and words in found[0]
+    assert len([line for line in folder_format_stops() if row in line]) == 1
+
+
+def test_guides_have_the_stops_that_are_hard_to_make() -> None:
+    source = "".join(
+        (SKILL / f"scripts/{name}.py").read_text("utf-8")
+        for name in ("rotary_pptx", "competition_docs")
+    )
+    phrases = [phrase for row in stop_rows().values() for phrase in row]
+    for words, row in (
+        ("剛好被存過", "剛好被存過"),
+        ("不能讀或寫", "正在使用檔案"),
+        ("產生的 pptx 不對", "產生的 pptx 不對"),
+    ):
+        assert words in source and words in phrases
+        assert len([line for line in folder_format_stops() if row in line]) == 1
+
+
+def test_rotary_guide_does_not_repeat_the_file_name() -> None:
+    guide = rotary_guide()
+
+    assert "make 印出的檔名" not in guide and "小程式列的檔名" not in guide
+    assert "不說出 pptx 的檔名" in guide
+    final = guide[guide.index("> 扶輪盃的海報填好了") :].splitlines()[0]
+    assert "`比賽文件`" in final and "「草稿_」" in final
+
+
+def test_rotary_guide_does_not_ask_for_the_text_of_a_copy() -> None:
+    (row,) = [line for line in rotary_guide().splitlines() if "做的複本」 |" in line]
+
+    for words in ("刪掉", "新的文字方塊", "不要請學生貼"):
+        assert words in row
+
+
+def test_rotary_only_does_not_skip_a_text_for_a_yuxiu_topic() -> None:
+    rules = [line for line in rotary_guide().splitlines() if line.startswith("- ")]
+    (rule,) = [line for line in rules if "一直是 `[ ]`" in line]
+
+    for words in ("「比賽：」只有扶輪盃", "（育秀盃）", "「資料」", "不因為"):
+        assert words in rule
+
+
+def test_guides_say_what_making_again_changes() -> None:
+    text = (SKILL / "references/folder-format.md").read_text("utf-8")
+    (rule,) = [line for line in text.splitlines() if "只換掉自己加的圖形" in line]
+
+    for words in ("位置、大小", "移動過", "都會留著"):
+        assert words in rule
 
 
 def test_skill_starts_both_competitions_and_protects_the_pptx() -> None:

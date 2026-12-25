@@ -94,10 +94,14 @@ if __name__ == "__main__":
         print(stop, file=sys.stderr)
         sys.exit(2)
     except OSError as error:
-        names = Names(Path.cwd() / FOLDER_NAME)
+        if str(error.filename).lower().endswith(".pptx"):
+            # 學生的檔名可能有學校或組別。
+            what = f"不能讀或寫「{FOLDER_NAME}」裡的 pptx。"
+        else:
+            names = Names(Path.cwd() / FOLDER_NAME)
+            what = f"不能讀或寫這個檔案：{names.quote(str(error.filename))}"
         print(
-            f"不能讀或寫這個檔案：{names.quote(str(error.filename))}\n"
-            "請先關掉正在使用它的程式，再執行一次。",
+            f"{what}\n請先關掉正在使用它的程式，再執行一次。",
             file=sys.stderr,
         )
         sys.exit(2)

@@ -3,6 +3,7 @@
 小 pptx 只有主辦範本的標題、編號和格子的位置，沒有主辦的圖片和其他內容。
 """
 
+from collections.abc import Iterator
 from pathlib import Path
 
 from helpers import draw_picture, run
@@ -19,6 +20,8 @@ TEMPLATE = "老師給的海報.pptx"
 DRAFT = f"草稿_{TEMPLATE}"
 PAGE = (59.37, 84.10)
 SCALE = 4 / 3  # 範本的群組裡面，座標比外面大
+
+OURS = "比賽文件小程式："
 
 Rect = tuple[float, float, float, float]  # 左、上、寬、高，公分
 
@@ -76,14 +79,18 @@ PICTURES = """\
 CONFIRM_ALL = [*TEXTS, "圖片說明"]
 
 
+PARTS = ("主辦的底", "主辦的字")  # 主辦群組裡的圖形
+
+
 def add_group(slide: Slide, name: str, rect: Rect, text: str | None) -> GroupShape:
     left, top, width, height = rect
     group = slide.shapes.add_group_shape()
     group.name = name
     size = (Cm(width * SCALE), Cm(height * SCALE))
-    group.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, *size)
+    group.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, *size).name = PARTS[0]
     if text is not None:
-        group.shapes.add_textbox(0, 0, *size).text_frame.text = text
+        label = group.shapes.add_textbox(0, 0, *size)
+        label.name, label.text_frame.text = PARTS[1], text
     transform = group._element.grpSpPr.get_or_add_xfrm()
     transform.off.x, transform.off.y = Cm(left), Cm(top)
     transform.ext.cx, transform.ext.cy = Cm(width), Cm(height)
@@ -150,6 +157,40 @@ def make_rotary_project(project: Path) -> None:
 def added(path: Path) -> list[BaseShape]:
     """小程式加的圖形。測試的範本只有群組。"""
     return [s for s in Presentation(path).slides[0].shapes if s.shape_type != 6]
+
+
+def leaves(shapes: object) -> Iterator[BaseShape]:
+    """每一個圖形，從最下面到最上面，也包含群組裡面的，不含群組自己。"""
+    for shape in shapes:
+        if shape.shape_type == 6:
+            yield from leaves(shape.shapes)
+        else:
+            yield shape
+
+
+def ours(slide: Slide, name: str) -> BaseShape:
+    """小程式加的那一個圖形。名稱的開頭寫在 folder-format.md。"""
+    (found,) = [s for s in leaves(slide.shapes) if short_name(s) == name]
+    return found
+
+
+def short_name(shape: BaseShape) -> str:
+    """小程式的圖形只留名稱，例如「架構圖」，不含後面的記號。"""
+    if shape.name.startswith(OURS):
+        return shape.name.removeprefix(OURS).split(" ")[0]
+    return shape.name
+
+
+def layers(path: Path) -> list[str]:
+    """圖形的名稱，從最下面到最上面。主辦的圖形用群組的名稱。"""
+    found = []
+    for shape in leaves(Presentation(path).slides[0].shapes):
+        group = shape._element.getparent().find("{*}nvGrpSpPr/{*}cNvPr").get("name")
+        is_organizer = group.startswith(("格子 ", "標題 ", "內容 "))
+        name = group if is_organizer and shape.name in PARTS else short_name(shape)
+        if not found or found[-1] != name:
+            found.append(name)
+    return found
 
 
 def text_of(shape: BaseShape) -> str:

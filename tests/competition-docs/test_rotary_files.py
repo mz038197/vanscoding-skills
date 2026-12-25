@@ -3,13 +3,19 @@
 import io
 import subprocess
 import sys
+import threading
+import time
 import zipfile
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
 from helpers import run
 from PIL import Image
 from pptx import Presentation
+from pptx.enum.shapes import MSO_SHAPE
+from pptx.shapes.base import BaseShape
+from pptx.slide import Slide
 from pptx.util import Cm
 from rotary_helpers import (
     BOXES,
@@ -22,8 +28,12 @@ from rotary_helpers import (
     TEXTS,
     added,
     fill_student_fields,
+    layers,
+    leaves,
     make_template,
+    ours,
     pptx_files,
+    short_name,
     student_values,
     text_of,
     write_text,
@@ -42,6 +52,7 @@ def assert_stops(project: Path, *messages: str) -> None:
         assert not any(
             value in result.stdout + result.stderr for value in STUDENT.values()
         )
+        assert Path(TEMPLATE).stem not in result.stdout + result.stderr
     assert before == {p: p.read_bytes() for p in docs.rglob("*") if p.is_file()}
 
 
@@ -119,7 +130,7 @@ def test_missing_pptx_comes_from_the_teacher(rotary_project: Path) -> None:
 def test_two_pptx_files_stop(rotary_project: Path) -> None:
     make_template(rotary_project / "比賽文件" / DRAFT)
 
-    assert_stops(rotary_project, "2 個 pptx", TEMPLATE, DRAFT, "只留下")
+    assert_stops(rotary_project, "2 個 pptx", "「比賽文件」", "「草稿_」", "只留下")
 
 
 @pytest.mark.parametrize(
@@ -221,6 +232,372 @@ def test_our_shapes_inside_a_student_group_do_not_repeat(rotary_project: Path) -
     assert run(rotary_project, "make", "扶輪盃").returncode == 0
 
     assert len(added(path)) == count
+
+
+# 再執行 make 時，每一個圖形會怎樣。情況的表格在 VC-594 的回報。
+
+
+def change(path: Path) -> tuple[object, Slide]:
+    presentation = Presentation(path)
+    return presentation, presentation.slides[0]
+
+
+def make_twice_with(project: Path, edit: object) -> tuple[list[str], list[str]]:
+    """make，在 PowerPoint 裡改，再 make。回傳第二次以前和以後的層次。"""
+    path = project / "比賽文件" / TEMPLATE
+    assert run(project, "make", "扶輪盃").returncode == 0
+    presentation, slide = change(path)
+    edit(slide)
+    presentation.save(path)
+    before = layers(path)
+    result = run(project, "make", "扶輪盃")
+    assert result.returncode == 0, result.stdout + result.stderr
+    return before, layers(path)
+
+
+def add_student_shape(slide: Slide, name: str, like: BaseShape) -> BaseShape:
+    """學生畫的長方形，蓋住 like 的位置，在最上面。"""
+    place = (like.left, like.top, like.width, like.height)
+    shape = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, *place)
+    shape.name = name
+    return shape
+
+
+def section_shapes() -> dict[str, str]:
+    """小程式的每一個圖形在哪一個格子。"""
+    return {
+        **{name: name for name in TEXTS},
+        **{name: "研究架構與方法" for name in ("架構圖", "架構圖說明")},
+        **{f"成果圖{n}{end}": "研究成果展示" for n in "12" for end in ("", "說明")},
+    }
+
+
+def assert_all_visible(order: list[str]) -> None:
+    for name, section in section_shapes().items():
+        assert order.count(name) == 1, name
+        assert order.index(name) > order.index(f"格子 {section}"), name
+
+
+def test_shapes_that_nobody_changed_stay_where_they_are(rotary_project: Path) -> None:
+    before, after = make_twice_with(rotary_project, lambda slide: None)
+
+    assert_all_visible(after)
+    assert after == before
+
+
+@pytest.mark.parametrize("name", ["架構圖", "成果圖2", "研究題目"])
+def test_shape_sent_to_back_is_visible_again(rotary_project: Path, name: str) -> None:
+    def send_to_back(slide: Slide) -> None:
+        slide.shapes._spTree.insert(2, ours(slide, name)._element)
+
+    before, after = make_twice_with(rotary_project, send_to_back)
+
+    assert before[0] == name
+    assert_all_visible(after)
+    # 在主辦的每一個圖形上面，不只是自己的格子。
+    assert after.index(name) > max(after.index(f"標題 {n}") for n in LABELS)
+
+
+@pytest.mark.parametrize("name", ["研究題目", "架構圖", "成果圖2說明"])
+def test_our_shape_grouped_with_an_organizer_box(
+    rotary_project: Path, name: str
+) -> None:
+    box_name = f"格子 {section_shapes()[name]}"
+
+    def group(slide: Slide) -> None:
+        (box,) = [s for s in slide.shapes if s.name == box_name]
+        slide.shapes.add_group_shape([box, ours(slide, name)])
+
+    _, after = make_twice_with(rotary_project, group)
+
+    assert_all_visible(after)
+
+
+@pytest.mark.parametrize("name", ["研究題目", "研究成果展示"])
+def test_student_shape_behind_one_text_stays_behind_it(
+    rotary_project: Path, name: str
+) -> None:
+    def put_behind(slide: Slide) -> None:
+        text = ours(slide, name)
+        text._element.addprevious(add_student_shape(slide, "底色", text)._element)
+
+    before, after = make_twice_with(rotary_project, put_behind)
+
+    assert after == before
+    assert_all_visible(after)
+    assert after.index("底色") == after.index(name) - 1
+
+
+def test_student_shape_above_one_picture_stays_above_it(rotary_project: Path) -> None:
+    def put_above(slide: Slide) -> None:
+        picture = ours(slide, "架構圖")
+        picture._element.addnext(add_student_shape(slide, "貼紙", picture)._element)
+
+    before, after = make_twice_with(rotary_project, put_above)
+
+    assert after == before
+    assert after.index("貼紙") == after.index("架構圖") + 1
+
+
+def test_student_shapes_in_a_group_with_ours_stay(rotary_project: Path) -> None:
+    places = {}
+
+    def group(slide: Slide) -> None:
+        text = ours(slide, "研究題目")
+        below = add_student_shape(slide, "底色", text)
+        above = add_student_shape(slide, "貼紙", text)
+        places.update({s.name: (s.left, s.top, s.width) for s in (below, above)})
+        slide.shapes.add_group_shape([below, text, above]).name = "學生的群組"
+
+    before, after = make_twice_with(rotary_project, group)
+
+    assert after == before
+    assert_all_visible(after)
+    slide = Presentation(rotary_project / "比賽文件" / TEMPLATE).slides[0]
+    # 群組裡面和外面的座標還是一樣，所以學生的圖形沒有移動。
+    for shape in slide.shapes:
+        if shape.shape_type == 6 and shape.name == "學生的群組":
+            inside = shape._element.grpSpPr.xfrm
+            assert (inside.off.x, inside.ext.cx) == (inside.chOff.x, inside.chExt.cx)
+    found = {
+        s.name: (s.left, s.top, s.width)
+        for s in leaves(slide.shapes)
+        if s.name in places
+    }
+    assert found == places
+    ids = [s.shape_id for s in slide.shapes]
+    assert len(ids) == len(set(ids))
+
+
+def test_student_shapes_between_ours_in_nested_groups_stay(
+    rotary_project: Path,
+) -> None:
+    def group(slide: Slide) -> None:
+        text, picture = ours(slide, "研究題目"), ours(slide, "架構圖")
+        low, middle, high = (
+            add_student_shape(slide, name, text) for name in ("下面", "中間", "上面")
+        )
+        inner = slide.shapes.add_group_shape([low, text, middle, picture, high])
+        slide.shapes.add_group_shape([inner, add_student_shape(slide, "最上", text)])
+
+    before, after = make_twice_with(rotary_project, group)
+
+    assert after == before
+    assert_all_visible(after)
+
+
+def test_moved_and_resized_shapes_go_back(rotary_project: Path) -> None:
+    path = rotary_project / "比賽文件" / TEMPLATE
+
+    def places() -> dict[str, tuple[int, ...]]:
+        slide = Presentation(path).slides[0]
+        return {
+            short_name(s): (s.left, s.top, s.width, s.height)
+            for s in slide.shapes
+            if short_name(s) in section_shapes()
+        }
+
+    first = {}
+
+    def move(slide: Slide) -> None:
+        first.update(places())
+        ours(slide, "研究題目").left += Cm(9)
+        picture = ours(slide, "架構圖")
+        picture.width, picture.height = picture.width // 2, picture.height // 2
+
+    before, after = make_twice_with(rotary_project, move)
+
+    assert places() == first
+    assert after == before
+
+
+def test_deleted_shapes_come_back(rotary_project: Path) -> None:
+    def delete(slide: Slide) -> None:
+        add_student_shape(slide, "貼紙", ours(slide, "成果圖1"))
+        for name in ("研究題目", "成果圖1"):
+            element = ours(slide, name)._element
+            element.getparent().remove(element)
+
+    _, after = make_twice_with(rotary_project, delete)
+
+    assert_all_visible(after)
+    assert after[-1] == "貼紙"
+
+
+def test_all_deleted_shapes_come_back(rotary_project: Path) -> None:
+    def delete(slide: Slide) -> None:
+        for name in section_shapes():
+            element = ours(slide, name)._element
+            element.getparent().remove(element)
+
+    _, after = make_twice_with(rotary_project, delete)
+
+    assert_all_visible(after)
+
+
+@pytest.mark.parametrize("name", ["研究題目", "成果圖1說明", "架構圖"])
+def test_copy_made_in_powerpoint_stops(rotary_project: Path, name: str) -> None:
+    path = rotary_project / "比賽文件" / TEMPLATE
+    assert run(rotary_project, "make", "扶輪盃").returncode == 0
+    presentation, slide = change(path)
+    original = ours(slide, name)._element
+    copied = deepcopy(original)
+    slide.shapes._spTree.append(copied)
+    if name == "研究題目":
+        slide.shapes[-1].text_frame.text = STUDENT["組員"]
+    presentation.save(path)
+
+    assert_stops(rotary_project, f"複本：{name}。", "刪掉", "新的文字方塊")
+
+    presentation, slide = change(path)
+    slide.shapes._spTree.remove(slide.shapes[-1]._element)
+    presentation.save(path)
+    assert run(rotary_project, "make", "扶輪盃").returncode == 0
+
+
+def change_image(shape: BaseShape, change: object) -> None:
+    """換掉 pptx 裡的圖片檔，圖形的名稱不變，和「變更圖片」一樣。"""
+    part = shape.part.related_part(shape._element.blip_rId)
+    with Image.open(io.BytesIO(part.blob)) as opened:
+        image = change(opened.convert("RGB"))
+    content = io.BytesIO()
+    image.save(content, "JPEG", quality=40)
+    part._blob = content.getvalue()
+
+
+@pytest.mark.parametrize("name", ["架構圖", "成果圖1", "成果圖2"])
+def test_picture_changed_in_powerpoint_is_not_thrown_away(
+    rotary_project: Path, name: str
+) -> None:
+    path = rotary_project / "比賽文件" / TEMPLATE
+    assert run(rotary_project, "make", "扶輪盃").returncode == 0
+    presentation, slide = change(path)
+    change_image(ours(slide, name), lambda old: Image.new("RGB", old.size, "teal"))
+    presentation.save(path)
+
+    assert_stops(
+        rotary_project, f"換過或裁切過：{name}。", "比賽文件/圖片", "圖片說明.md"
+    )
+
+    presentation, slide = change(path)
+    element = ours(slide, name)._element
+    element.getparent().remove(element)
+    presentation.save(path)
+    assert run(rotary_project, "make", "扶輪盃").returncode == 0
+    assert_all_visible(layers(path))
+
+
+def test_small_part_of_a_screenshot_changed_is_found(rotary_project: Path) -> None:
+    path = rotary_project / "比賽文件" / TEMPLATE
+    assert run(rotary_project, "make", "扶輪盃").returncode == 0
+
+    def draw(old: Image.Image) -> Image.Image:
+        width, height = old.size
+        old.paste("black", (width // 3, height // 3, width // 2, height * 2 // 5))
+        return old
+
+    presentation, slide = change(path)
+    change_image(ours(slide, "成果圖1"), draw)
+    presentation.save(path)
+
+    assert_stops(rotary_project, "換過或裁切過：成果圖1。")
+
+
+def test_picture_cropped_in_powerpoint_is_not_thrown_away(rotary_project: Path) -> None:
+    path = rotary_project / "比賽文件" / TEMPLATE
+    assert run(rotary_project, "make", "扶輪盃").returncode == 0
+    presentation, slide = change(path)
+    ours(slide, "架構圖").crop_left = 0.1
+    presentation.save(path)
+
+    assert_stops(rotary_project, "換過或裁切過：架構圖。")
+
+
+def test_pictures_compressed_by_powerpoint_are_not_a_change(
+    rotary_project: Path,
+) -> None:
+    def compress(slide: Slide) -> None:
+        for name in ("架構圖", "成果圖1", "成果圖2"):
+            change_image(
+                ours(slide, name),
+                lambda old: old.resize((old.width * 2 // 5, old.height * 2 // 5)),
+            )
+
+    _, after = make_twice_with(rotary_project, compress)
+
+    assert_all_visible(after)
+
+
+SECRET = "海風高中第七組"
+
+
+def test_messages_do_not_have_the_file_name(rotary_project: Path) -> None:
+    docs = rotary_project / "比賽文件"
+    path = docs / f"{SECRET}.pptx"
+    (docs / TEMPLATE).rename(path)
+    title = rotary_project / ROTARY / "文字/研究題目.md"
+
+    def messages(command: str, code: int) -> str:
+        result = run(rotary_project, command, "扶輪盃")
+        assert result.returncode == code, result.stdout + result.stderr
+        assert SECRET not in result.stdout + result.stderr
+        return result.stdout + result.stderr
+
+    messages("check", 0)
+    done = messages("make", 0)
+    assert "「比賽文件」" in done and "「草稿_」" not in done
+    title.write_text("還沒確認", "utf-8")
+    assert "檔名的開頭是「草稿_」" in messages("make", 1)
+    assert SECRET not in (rotary_project / CHECKLIST).read_text("utf-8")
+    (docs / f"草稿_{SECRET}.pptx").rename(path)
+    make_template(docs / f"{SECRET}2.pptx")
+    messages("make", 2)
+    (docs / f"{SECRET}2.pptx").unlink()
+    path.write_bytes(b"broken")
+    messages("make", 2)
+    path.unlink()
+    messages("make", 2)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="只有 Windows 會鎖住打開的檔案")
+def test_unreadable_pptx_does_not_print_the_file_name(rotary_project: Path) -> None:
+    import _winapi
+
+    path = str(rotary_project / "比賽文件" / TEMPLATE)
+    read, open_existing = 0x80000000, 3
+    handle = _winapi.CreateFile(path, read, 0, 0, open_existing, 0, 0)
+    try:
+        results = [run(rotary_project, c, "扶輪盃") for c in ("make", "check")]
+    finally:
+        _winapi.CloseHandle(handle)
+
+    for result in results:
+        assert result.returncode == 2
+        assert "不能讀或寫「比賽文件」裡的 pptx" in result.stderr
+        assert Path(TEMPLATE).stem not in result.stdout + result.stderr
+
+
+def test_file_saved_during_the_run_is_kept(rotary_project: Path) -> None:
+    docs = rotary_project / "比賽文件"
+    path = docs / TEMPLATE
+    student = path.read_bytes() + b"\0"
+    done = threading.Event()
+
+    def save_in_powerpoint() -> None:
+        while not (docs / "小程式暫存.pptx").exists() and not done.is_set():
+            time.sleep(0.001)
+        path.write_bytes(student)
+
+    thread = threading.Thread(target=save_in_powerpoint)
+    thread.start()
+    result = run(rotary_project, "make", "扶輪盃")
+    done.set()
+    thread.join()
+
+    assert result.returncode == 2, result.stdout
+    assert "剛好被存過" in result.stderr
+    assert path.read_bytes() == student
+    assert pptx_files(rotary_project) == [TEMPLATE]
 
 
 def test_both_competitions_share_one_folder(tmp_path: Path) -> None:

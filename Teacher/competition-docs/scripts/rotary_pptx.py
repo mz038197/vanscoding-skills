@@ -1,20 +1,22 @@
 """主辦的扶輪盃 pptx：找到它、確認版本、填內容，再安全地存回同一個檔案。
 
 學生會在同一個檔案填組別、學校和組員，所以這裡只動小程式自己加的圖形。
-訊息不印出 pptx 裡的文字。
+訊息不印出 pptx 裡的文字，也不印出它的檔名，因為檔名可能有學校或組別。
 """
 
+import base64
 import hashlib
 import io
 import re
 import sys
 import zipfile
+from collections import Counter
 from collections.abc import Iterator
+from copy import deepcopy
 from pathlib import Path
 
 from lxml import etree
 from markup import BOLD, Block
-from names import Names
 from picture_files import Picture
 from pictures import MOCK_MARK, open_flat, to_jpeg
 from PIL import Image, ImageOps
@@ -25,6 +27,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.exc import PythonPptxError
 from pptx.oxml.ns import qn
 from pptx.shapes.base import BaseShape
+from pptx.slide import Slide
 from pptx.text.text import _Paragraph
 from pptx.util import Cm, Pt
 from rotary_layout import (
@@ -57,13 +60,17 @@ PICTURE_BYTES = 3_000_000
 MARK_WIDTH = 5.0  # 公分
 MARK_SHARE = 0.6  # 「示意圖」最多佔圖片寬和高的多少
 PAGE_TOLERANCE = 0.3
+# 圖片的記號：縮成這麼小的顏色。PowerPoint 存檔時可能重新壓縮圖片，所以容許小的差別。
+MARK_SIZE = (12, 12)
+MARK_TOLERANCE = 12  # 0～255，縮到三分之一再壓縮時，最多差 12
+GROUP_SETTINGS = {qn("p:nvGrpSpPr"), qn("p:grpSpPr"), qn("p:extLst")}
 
 
 class RotaryFile:
     """「比賽文件」裡的那一個 pptx，已經確認是認得的版本。"""
 
-    def __init__(self, workspace: Workspace, names: Names) -> None:
-        self.path = _find(workspace.root, names)
+    def __init__(self, workspace: Workspace) -> None:
+        self.path = _find(workspace.root)
         self._original = self.path.read_bytes()
         try:
             self._presentation = Presentation(io.BytesIO(self._original))
@@ -87,42 +94,33 @@ class RotaryFile:
                 "沒有改過就向老師拿正確的版本。"
             )
         self._slide = self._presentation.slides[0]
-        if edited := self._edited():
-            raise Stop(
-                f"小程式填的文字在 PowerPoint 裡改過：{'、'.join(edited)}。\n"
-                f"沒有改任何檔案，因為重新產生會蓋掉改過的字。\n"
-                f"要留下改過的字：先寫進「{FOLDER_NAME}/扶輪盃」裡的檔案，再請學生確認。\n"
-                "然後在 PowerPoint 刪掉那個文字方塊、存檔、關掉，再執行一次。"
-            )
+        self._stop_if_changed()
 
     def fill(self, items: list[Item]) -> None:
-        """拿掉小程式上次加的圖形，再加新的。其他的圖形都不動。"""
-        tree = self._slide.shapes._spTree
-        position = None
-        old = [
-            shape._element for shape, _ in _walk(self._slide.shapes) if _is_ours(shape)
-        ]
-        for element in old:
-            top = element
-            while top.getparent() is not tree:
-                top = top.getparent()
-            place = tree.index(top)
-            position = place if position is None else min(position, place)
-            element.getparent().remove(element)
-        self._drop_pictures(old)
+        """換掉小程式上次加的圖形，留在原本的那一層。其他的圖形都不動。"""
+        old = {_own_name(shape)[0]: shape._element for shape in self._ours()}
+        last = None
+        for element in old.values():
+            self._take_out_of_groups(element)
+            last = element
+        added = []
         for item in items:
             if isinstance(item, PictureItem):
-                shape = self._add_picture(item)
+                element = self._add_picture(item)._element
             else:
-                shape = self._add_text(item)
-            if position is None:
-                continue
-            # 放在原本的那一層，學生疊在上面的圖形才不會被蓋住。
-            tree.remove(shape._element)
-            tree.insert(position, shape._element)
-            position += 1
+                element = self._add_text(item)._element
+            added.append((element, item.rect))
+            if item.name in old:
+                old[item.name].addprevious(element)
+            elif last is not None:
+                last.addnext(element)
+                last = element
+        for element in old.values():
+            element.getparent().remove(element)
+        self._drop_pictures(list(old.values()))
+        self._raise_hidden(added)
 
-    def save(self, is_draft: bool) -> Path:
+    def save(self, is_draft: bool) -> None:
         """存回同一個檔案。草稿的檔名前面有「草稿_」。失敗時檔案和檔名都不變。"""
         folder = self.path.parent
         target = folder / ((DRAFT if is_draft else "") + _base_name(self.path))
@@ -156,17 +154,100 @@ class RotaryFile:
             ) from None
         finally:
             temporary.unlink(missing_ok=True)
-        return target
 
-    def _edited(self) -> list[str]:
-        """小程式加的文字方塊，內容和加的時候不一樣的。"""
-        edited = []
-        for shape, _ in _walk(self._slide.shapes):
-            if _is_ours(shape) and shape.has_text_frame:
-                name, _, mark = shape.name.removeprefix(OURS).rpartition(" ")
-                if mark != _fingerprint(shape.text_frame.text):
-                    edited.append(name)
-        return list(dict.fromkeys(edited))
+    def _ours(self) -> list[BaseShape]:
+        """小程式加的圖形，從最下面到最上面。"""
+        return [shape for shape, _ in _walk(self._slide.shapes) if _is_ours(shape)]
+
+    def _stop_if_changed(self) -> None:
+        """學生改過小程式加的圖形時停下來，因為重新產生會蓋掉。"""
+        ours = self._ours()
+        count = Counter(_own_name(shape)[0] for shape in ours)
+        if copies := [name for name, number in count.items() if number > 1]:
+            raise Stop(
+                f"小程式加的圖形有在 PowerPoint 裡做的複本：{'、'.join(copies)}。\n"
+                "沒有改任何檔案，因為不知道要留下哪一個。\n"
+                "請在 PowerPoint 刪掉不要的那一個、存檔、關掉，再執行一次。\n"
+                "要加自己的字時，請用新的文字方塊，不要用複本。"
+            )
+        texts, pictures = [], []
+        for shape in ours:
+            name, mark = _own_name(shape)
+            if shape._element.tag == qn("p:pic"):
+                if _is_picture_changed(shape, mark):
+                    pictures.append(name)
+            elif not shape.has_text_frame or mark != _fingerprint(
+                shape.text_frame.text
+            ):
+                texts.append(name)
+        if texts:
+            raise Stop(
+                f"小程式填的文字在 PowerPoint 裡改過：{'、'.join(texts)}。\n"
+                "沒有改任何檔案，因為重新產生會蓋掉改過的字。\n"
+                f"要留下改過的字：先寫進「{FOLDER_NAME}/扶輪盃」裡的檔案，再請學生確認。\n"
+                "然後在 PowerPoint 刪掉那個文字方塊、存檔、關掉，再執行一次。"
+            )
+        if pictures:
+            raise Stop(
+                f"小程式放的圖片在 PowerPoint 裡換過或裁切過：{'、'.join(pictures)}。\n"
+                "沒有改任何檔案，因為重新產生會蓋掉新的圖片。\n"
+                f"要留下新的圖片：先把圖片檔放進「{FOLDER_NAME}/圖片」，"
+                "再改「圖片說明.md」並請學生確認。\n"
+                "然後在 PowerPoint 刪掉那張圖片、存檔、關掉，再執行一次。"
+            )
+
+    def _take_out_of_groups(self, element: etree._Element) -> None:
+        """把小程式的圖形移到群組外面，每個圖形的層次都不變。
+
+        群組裡上面和下面都有別的圖形時，群組會分成兩個。
+        """
+        shapes = self._slide.shapes
+        while (group := element.getparent()) is not shapes._spTree:
+            inside = _members(group)
+            place = inside.index(element)
+            below, above = inside[:place], inside[place + 1 :]
+            if below:
+                group.addnext(element)
+            else:
+                group.addprevious(element)
+            if below and above:
+                upper = deepcopy(group)
+                for copied in _members(upper):
+                    upper.remove(copied)
+                # 移動原本的圖形，因為裡面可能還有小程式的圖形。
+                for original in reversed(above):
+                    upper.find(qn("p:grpSpPr")).addnext(original)
+                upper.find(f"{qn('p:nvGrpSpPr')}/{qn('p:cNvPr')}").set(
+                    "id", str(shapes._next_shape_id)
+                )
+                element.addnext(upper)
+            elif not (below or above):
+                group.getparent().remove(group)
+
+    def _raise_hidden(self, added: list[tuple[etree._Element, Rect]]) -> None:
+        """被主辦的圖形蓋住的，移到主辦的圖形上面。
+
+        沒有被蓋住的不移動，學生疊在上面的圖形才不會被蓋住。
+        """
+        tree = self._slide.shapes._spTree
+        organizer = []
+        for shape, rect in _find_organizer(self._slide)[0]:
+            top = shape._element
+            while top.getparent() is not tree:
+                top = top.getparent()
+            organizer.append((tree.index(top), rect))
+        hidden = [
+            element
+            for element, place in added
+            if any(
+                layer > tree.index(element) and _overlap(rect, place)
+                for layer, rect in organizer
+            )
+        ]
+        above = tree[max(layer for layer, _ in organizer)]
+        for element in sorted(hidden, key=tree.index):
+            above.addnext(element)
+            above = element
 
     def _drop_pictures(self, removed: list[etree._Element]) -> None:
         """拿掉沒有用到的圖片檔，不然每次產生時檔案都會變大。"""
@@ -197,12 +278,13 @@ class RotaryFile:
     def _add_picture(self, item: PictureItem) -> BaseShape:
         content = _picture_content(item.picture, item.rect)
         shape = self._slide.shapes.add_picture(io.BytesIO(content), *_emu(item.rect))
-        shape.name = f"{OURS}{item.name}"
+        mark = base64.b64encode(_picture_mark(content)).decode()
+        shape.name = f"{OURS}{item.name} {mark}"
         shape._element.nvPicPr.cNvPr.set("descr", item.picture.caption)
         return shape
 
 
-def _find(folder: Path, names: Names) -> Path:
+def _find(folder: Path) -> Path:
     found = sorted(
         path
         for path in folder.iterdir()
@@ -217,9 +299,9 @@ def _find(folder: Path, names: Names) -> Path:
             f"請向老師拿，再直接放進「{FOLDER_NAME}」，不要放進裡面的資料夾。"
         )
     if len(found) > 1:
-        listed = "\n".join(f"  {names.quote(path.name)}" for path in found)
         raise Stop(
-            f"「{FOLDER_NAME}」裡有 {len(found)} 個 pptx，不知道要填哪一個：\n{listed}\n"
+            f"「{FOLDER_NAME}」裡有 {len(found)} 個 pptx，不知道要填哪一個。\n"
+            f"小程式填過的草稿，檔名的開頭是「{DRAFT}」。\n"
             "沒有改任何檔案。只留下填了組別、學校和組員的那一個，"
             "其他的移到別的資料夾，再執行一次。"
         )
@@ -235,6 +317,45 @@ def _base_name(path: Path) -> str:
 
 def _is_ours(shape: BaseShape) -> bool:
     return shape.name.startswith(OURS)
+
+
+def _own_name(shape: BaseShape) -> tuple[str, str]:
+    """小程式的圖形的名稱，和內容的記號。"""
+    name, _, mark = shape.name.removeprefix(OURS).partition(" ")
+    return name, mark
+
+
+def _members(group: etree._Element) -> list[etree._Element]:
+    """群組裡的圖形，從最下面到最上面。"""
+    return [child for child in group if child.tag not in GROUP_SETTINGS]
+
+
+def _overlap(a: Rect, b: Rect) -> bool:
+    return (
+        a.left < b.left + b.width
+        and b.left < a.left + a.width
+        and a.top < b.bottom
+        and b.top < a.bottom
+    )
+
+
+def _picture_mark(content: bytes) -> bytes:
+    image = open_flat(io.BytesIO(content))
+    return image.resize(MARK_SIZE, Image.Resampling.BOX).tobytes()
+
+
+def _is_picture_changed(shape: BaseShape, mark: str) -> bool:
+    """看得到的圖片和加的時候不一樣。讀不出來時也算，才不會弄丟學生的圖片。"""
+    if any((shape.crop_left, shape.crop_top, shape.crop_right, shape.crop_bottom)):
+        return True
+    try:
+        old = base64.b64decode(mark)
+        new = _picture_mark(shape.image.blob)
+    except (OSError, ValueError, KeyError, Image.DecompressionBombError):
+        return True
+    return len(old) != len(new) or any(
+        abs(a - b) > MARK_TOLERANCE for a, b in zip(old, new)
+    )
 
 
 def _fingerprint(text: str) -> str:
@@ -287,39 +408,47 @@ def _version_problem(presentation: object) -> str:
         )
     if len(presentation.slides) != 1:
         return f"有 {len(presentation.slides)} 頁，要剛好 1 頁。"
-    texts: list[tuple[str, Rect]] = []
-    rects = []
-    for shape, rect in _walk(presentation.slides[0].shapes):
-        if _is_ours(shape):
-            continue
-        rects.append(rect)
-        if shape.has_text_frame:
-            texts.append((re.sub(r"\s", "", shape.text_frame.text), rect))
+    missing = _find_organizer(presentation.slides[0])[1]
+    return f"原本的位置找不到{'、'.join(missing)}。" if missing else ""
 
-    def has_label(text: str, expected: Rect) -> bool:
-        return any(
-            found == text and _is_near(rect.center, expected.center)
-            for found, rect in texts
+
+def _find_organizer(slide: Slide) -> tuple[list[tuple[BaseShape, Rect]], list[str]]:
+    """主辦的標題、編號和格子，也回傳找不到的。看位置和文字，不看圖形的名稱。"""
+    shapes = [pair for pair in _walk(slide.shapes) if not _is_ours(pair[0])]
+    found = []
+    missing = []
+
+    def look_for(what: str, matches: Iterator[tuple[BaseShape, Rect]]) -> None:
+        # 學生的圖形可能和格子一樣大。最下面的才是主辦的。
+        if match := next(matches, None):
+            found.append(match)
+        else:
+            missing.append(what)
+
+    def labels(text: str, expected: Rect) -> Iterator[tuple[BaseShape, Rect]]:
+        return (
+            (shape, rect)
+            for shape, rect in shapes
+            if shape.has_text_frame
+            and re.sub(r"\s", "", shape.text_frame.text) == text
+            and _is_near(rect.center, expected.center)
         )
 
-    missing = [
-        f"標題「{name}」"
-        for name, expected in STUDENT_LABELS.items()
-        if not has_label(name, expected)
-    ]
-    for name, section in SECTIONS.items():
-        if not has_label(name, section.heading):
-            missing.append(f"標題「{name}」")
-        if not has_label(section.number, section.circle):
-            missing.append(f"編號「{section.number}」")
-        box = section.box
-        if not any(
-            _is_near((rect.left, rect.top), (box.left, box.top))
+    def boxes(box: Rect) -> Iterator[tuple[BaseShape, Rect]]:
+        return (
+            (shape, rect)
+            for shape, rect in shapes
+            if _is_near((rect.left, rect.top), (box.left, box.top))
             and _is_near((rect.width, rect.height), (box.width, box.height))
-            for rect in rects
-        ):
-            missing.append(f"「{name}」的格子")
-    return f"原本的位置找不到{'、'.join(missing)}。" if missing else ""
+        )
+
+    for name, expected in STUDENT_LABELS.items():
+        look_for(f"標題「{name}」", labels(name, expected))
+    for name, section in SECTIONS.items():
+        look_for(f"標題「{name}」", labels(name, section.heading))
+        look_for(f"編號「{section.number}」", labels(section.number, section.circle))
+        look_for(f"「{name}」的格子", boxes(section.box))
+    return found, missing
 
 
 def _is_near(point: tuple[float, float], expected: tuple[float, float]) -> bool:

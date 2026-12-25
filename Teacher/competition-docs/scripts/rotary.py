@@ -11,8 +11,8 @@ from rotary_entry import (
     is_empty,
     load,
 )
-from rotary_pptx import RotaryFile
-from workspace import Problem, Stop, Unreadable, Workspace, read_text
+from rotary_pptx import DRAFT, RotaryFile
+from workspace import FOLDER_NAME, Problem, Stop, Unreadable, Workspace, read_text
 
 FILL_IN = "在 PowerPoint 填組別、學校和組員"
 DATES = ["小程式不知道扶輪盃的截止日期，請問老師。"]
@@ -65,14 +65,17 @@ def build(workspace: Workspace, write: bool) -> int:
     if problems:
         print(f"檢查沒有通過，有 {len(problems)} 件事要改：")
         checklist.print_problems(problems)
-    poster = RotaryFile(workspace, names)
+    poster = RotaryFile(workspace)
     if not problems:
         print("檢查全部通過。")
     if write:
         poster.fill(items)
-        path = poster.save(is_draft=bool(problems))
-        print("填好的草稿，還不能交件：" if problems else "填好的海報：")
-        print(f"  {names.quote(str(path))}")
+        poster.save(is_draft=bool(problems))
+        where = f"在「{FOLDER_NAME}」裡，就是學生放進去的那個 pptx。"
+        if problems:
+            print(f"填好的草稿，還不能交件：\n  {where}檔名的開頭是「{DRAFT}」。")
+        else:
+            print(f"填好的海報：\n  {where}")
         target = workspace.root / NAME / checklist.FILE
         content = checklist.render(
             NAME,
