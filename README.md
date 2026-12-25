@@ -210,7 +210,7 @@ vanscoding-skills/                     # Monorepo 根目錄
 2. 在檔案總管對 zip 按右鍵，選「解壓縮全部」。把位置改成你的專案資料夾，不要用它建議的新資料夾。只有想法、還沒有專案的話，先建立一個空的資料夾，解壓縮到那裡。
 3. 確認專案裡有 `.agents\skills\competition-docs\SKILL.md`。
 4. 用 Coding Agent 打開專案資料夾，說：「讀 .agents/skills/competition-docs/SKILL.md，我要準備育秀盃」。
-5. Coding Agent 可能會問能不能執行 `competition_docs.py`（例如 Codex 要在沙箱外執行 `uv`）。這是 skill 的小程式，可以允許。
+5. Coding Agent 可能會問能不能執行 `competition_docs.py`（例如要在沙箱外執行 `uv`）。這是 skill 的小程式，可以允許。
 
 老師打包的指令是 `uv run scripts/package_competition_docs.py`。它把 commit 過的 skill 檔案寫成 `dist/competition-docs.zip`，這個檔案不進 git。
 
@@ -658,7 +658,7 @@ The computer needs [Google Chrome](https://www.google.com/chrome/) and a coding 
 2. In File Explorer, right-click the zip and select "Extract All". Change the location to the project folder. Do not use the new folder that Windows suggests. With only an idea and no project, make an empty folder and extract the zip there.
 3. Make sure that the project has `.agents\skills\competition-docs\SKILL.md`.
 4. Open the project folder with the coding agent and say: 「讀 .agents/skills/competition-docs/SKILL.md，我要準備育秀盃」.
-5. The coding agent can ask for permission to run `competition_docs.py`. For example, Codex runs `uv` outside its sandbox. This is the program of the skill, and you can allow it.
+5. The coding agent can ask for permission to run `competition_docs.py`. For example, it can ask to run `uv` outside its sandbox. This is the program of the skill, and you can allow it.
 
 To make the zip, run `uv run scripts/package_competition_docs.py`. It writes the committed skill files to `dist/competition-docs.zip`, which is not in git.
 
