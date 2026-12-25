@@ -13,16 +13,27 @@ UNSUPPORTED = {
     r"^\s*>": "引用記號「>」",
     r"^\s*([-*_])(\s*\1){2,}\s*$": "分隔線",
     r"^\s*(#[^\s#]|#+\s*$)": "標題記號「#」，後面要有空格和標題",
-    # 前後是空白或標點才算記號，「鏡頭*1、馬達*2」和「__init__.py」是一般的文字。
+    # 前後是空白或標點才算記號，「鏡頭*1、馬達*2」是一般的文字。
     r"\*{3}|(?<![\w*])\*(?![\s*])[^*\n]*(?<!\s)\*(?![\w*])": "斜體記號「*」",
-    r"(?<!\w)_(?!\s)[^\n]*?(?<!\s)_(?!\.?\w)": "底線記號「_」",
     r"~~[^~\n]+~~": "刪除線記號「~~」",
 }
 
+# 檔名（有副檔名）和英文代號裡的底線是一般的文字，先拿掉再找底線記號。
+FILE_NAME = re.compile(r"[\w.\-]*\.(?=[0-9]*[A-Za-z])[A-Za-z0-9]{1,5}(?![A-Za-z0-9])")
+CODE_UNDERLINE = re.compile(r"(?<=[A-Za-z0-9])_{1,2}(?=[A-Za-z0-9])")
+# 成對的底線，或三條以上。「圖_1 和 圖_2」的兩條後面都是英文或數字，是兩個名稱。
+UNDERLINE = re.compile(
+    r"_{3,}"
+    r"|_(?![\s_])[^\n]*?(?<![\s_])_(?![A-Za-z0-9])"
+    r"|_(?![\s_A-Za-z0-9])[^\n]*?(?<![\s_])_"
+)
+
 # 中文一個字（包含注音）算 1，英文一個單字或一個數字算 1。標點不算。
+# 「3,000」和「12:30」是一個數字，「1,2,3」和「3:2」不是。
 WORD = re.compile(
     r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3105-\u312f\U00020000-\U0003ffff]"
-    r"|[^\W_\u3040-\U0003ffff]+(?:['’.\-][^\W_\u3040-\U0003ffff]+)*"
+    r"|[^\W_\u3040-\U0003ffff]+"
+    r"(?:['’.\-][^\W_\u3040-\U0003ffff]+|(?<=\d),\d{3}(?!\d)|(?<=\d):\d{2}(?!\d))*"
 )
 # 「2**3」的兩邊都是數字，不是粗體。
 BOLD = re.compile(r"(?:(?<!\d)\*\*|\*\*(?!\d))(.+?)\*\*")
@@ -71,17 +82,17 @@ def unsupported(text: str) -> list[str]:
         for pattern, name in UNSUPPORTED.items()
         if re.search(pattern, text, re.MULTILINE)
     ]
+    if UNDERLINE.search(CODE_UNDERLINE.sub("", FILE_NAME.sub(" ", text))):
+        found.append("底線記號「_」")
     if any("**" in strip_bold(block.text) for block in parse(text)):
         found.append("沒有成對的粗體記號「**」")
     return found
 
 
 def count_words(text: str) -> int:
-    # 全形的英文和數字先變成半形，才算得到。
-    return sum(
-        len(WORD.findall(unicodedata.normalize("NFKC", strip_bold(block.text))))
-        for block in parse(text)
-    )
+    # 全形的英文和數字先變成半形，才算得到。「，」是標點，不是「3,000」的逗號。
+    text = unicodedata.normalize("NFKC", text.replace("，", "、"))
+    return sum(len(WORD.findall(strip_bold(block.text))) for block in parse(text))
 
 
 def count_chinese(text: str) -> int:

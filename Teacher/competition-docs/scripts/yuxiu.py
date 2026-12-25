@@ -25,6 +25,7 @@ from yuxiu_entry import (
     Entry,
     confirmable_files,
     content_problems,
+    is_empty,
     load,
     seen_picture,
 )
@@ -69,7 +70,7 @@ def confirm(workspace: Workspace, wanted: list[str]) -> int:
         except Unreadable as error:
             problems.append(error.at(files[name]))
             continue
-        if not text:
+        if is_empty(name, text):
             problems.append(
                 Problem(files[name], "還沒有內容", "先寫好內容，再請學生確認。")
             )
@@ -115,9 +116,7 @@ def build(workspace: Workspace, write: bool) -> int:
         print_problems(status.reminders)
     if write:
         target = workspace.root / NAME / CHECKLIST_FILE
-        # 中途停下來時，不留下和檔案不合的舊清單。
-        target.unlink(missing_ok=True)
-        _write_files(workspace, entry, names, files, is_draft=bool(problems))
+        _write_files(workspace, entry, names, files, target, is_draft=bool(problems))
         target.write_text(checklist.render(entry, problems, status), "utf-8")
         print(f"最後的清單：\n  {names.quote(str(target))}")
     return 1 if problems else 0
@@ -192,12 +191,15 @@ def _write_files(
     entry: Entry,
     names: Names,
     files: dict[str, bytes],
+    old_checklist: Path,
     is_draft: bool,
 ) -> None:
     number = entry.info.get("競賽編號")
     prefix = ("草稿_" if is_draft else "") + (f"{number}_" if number else "")
     paths = workspace.write_outputs(
-        NAME, {f"{prefix}{name}": files[name] for name in FILE_ORDER if name in files}
+        NAME,
+        {f"{prefix}{name}": files[name] for name in FILE_ORDER if name in files},
+        old_checklist,
     )
     print("產生的草稿，還不能交件：" if is_draft else "產生的檔案：")
     for path in paths:

@@ -47,6 +47,23 @@ def test_init_again_keeps_what_the_student_wrote(tmp_path: Path) -> None:
     assert (docs / "育秀盃/文字/預期結果.md").is_file()
 
 
+def test_init_restores_progress_without_touching_the_answers(tmp_path: Path) -> None:
+    first = run(tmp_path, "init", "育秀盃")
+    docs = tmp_path / "比賽文件"
+    assert "進度.md" in first.stdout and "共用答案.md" in first.stdout
+    assert "- [ ] 第1題" in (docs / "進度.md").read_text("utf-8")
+    answers = docs / "共用答案.md"
+    assert "## 第1題" in answers.read_text("utf-8")
+    answers.write_text("## 第1題 誰會用這個作品？\n高一學生\n", "utf-8")
+    (docs / "進度.md").unlink()
+
+    again = run(tmp_path, "init", "育秀盃")
+
+    assert "進度.md" in again.stdout and "共用答案.md" not in again.stdout
+    assert "- [ ] 第1題" in (docs / "進度.md").read_text("utf-8")
+    assert answers.read_text("utf-8") == "## 第1題 誰會用這個作品？\n高一學生\n"
+
+
 @pytest.mark.parametrize("own_ignore", [None, "我的筆記.md"])
 def test_names_file_and_pptx_stay_out_of_git(
     tmp_path: Path, own_ignore: str | None

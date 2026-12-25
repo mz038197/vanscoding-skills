@@ -115,6 +115,9 @@ def test_mock_pictures_are_marked(complete_project: Path) -> None:
         ("舊作聲明：未使用", "舊作聲明：不知道", "舊作聲明"),
         ("舊作聲明：未使用", "舊作聲明：採用", "其它競賽"),
         ("舊作聲明：未使用", "舊作聲名：未使用", "看不懂這一行「舊作聲名：未使用」"),
+        ("隊伍名稱：雲朵實驗隊", "隊伍名稱：還沒取名", "隊伍名稱不能是「還沒取名」"),
+        ("隊伍名稱：雲朵實驗隊", "隊伍名稱：（待定）", "隊伍名稱不能是「(待定)」"),
+        ("隊伍名稱：雲朵實驗隊", "隊伍名稱：？？？", "隊伍名稱不能是「???」"),
         ("隊伍名稱：雲朵實驗隊", "隊伍名稱：**雲朵實驗隊", "看不懂這一行"),
         ("隊伍名稱：雲朵實驗隊", "隊伍名稱：***雲朵實驗隊***", "看不懂這一行"),
     ],
@@ -229,12 +232,98 @@ def test_confirm_shows_the_text_and_refuses_an_empty_one(
         ("作品動機", "字" * 200 + "\n\n" + "ｗｏｒｄ " * 150, "現在 350 字"),
         ("作品動機", "word " * 250, "要用中文寫"),
         ("作品名稱_中文", "Library Buddy", "要用中文寫"),
+        ("作品名稱_中文", "還沒決定", "暫時的文字"),
+        ("作品名稱_英文", "???", "暫時的文字"),
+        ("作品名稱_英文", "TBD", "暫時的文字"),
+        ("其它競賽", "待補", "暫時的文字"),
     ],
 )
 def test_text_rules(complete_project: Path, name: str, text: str, message: str) -> None:
     write_confirmed(complete_project, name, text)
 
     assert_draft(complete_project, message)
+
+
+# VC-592 留言裡的底線表格，一列一個以上的例子。
+@pytest.mark.parametrize(
+    "text",
+    [
+        "參加過 _校內_ 比賽",
+        "參加過（_校內_）比賽",
+        "參加過 __校內__ 比賽",
+        "我們_校內_比賽",
+        "我們__校內__比賽",
+        "我們_校內_",
+        "_校內_比賽",
+        "我們_校內 比賽_。",
+        "_校內 比賽_很好",
+        "我們_school_比賽",
+        "參加過 _user_name_ 比賽",
+        "名稱是____",
+    ],
+)
+def test_underline_marks(complete_project: Path, text: str) -> None:
+    (complete_project / YUXIU / "文字/其它競賽.md").write_text(text, "utf-8")
+
+    result = run(complete_project, "check", "育秀盃", "--confirm", "其它競賽")
+
+    assert "底線記號" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "名稱是 user_name_list",
+        "變數user_name_list裡",
+        "程式是__init__.py和 _data_.csv",
+        "檔案是 成果_校內_最終.pdf",
+        "看圖_1，再看 _private 這個變數",
+        "看圖_1 和 圖_2，變數是 _id、_x",
+    ],
+)
+def test_underlines_in_ordinary_names_are_kept(
+    complete_project: Path, text: str
+) -> None:
+    write_confirmed(complete_project, "其它競賽", text)
+
+    assert run(complete_project, "make", "育秀盃").returncode == 0
+    printed = pdf_text(complete_project / OUTPUT / "YS24-0099_企劃書.pdf")
+    assert re.sub(r"\s", "", text) in printed
+
+
+@pytest.mark.parametrize("team", ["無名小隊", "尚未成功隊", "未來學堂隊", "2048"])
+def test_team_names_that_look_like_placeholders(
+    complete_project: Path, team: str
+) -> None:
+    edit(complete_project, "基本資料.md", "雲朵實驗隊", team)
+
+    result = run(complete_project, "check", "育秀盃")
+
+    assert result.returncode == 0, result.stdout
+
+
+@pytest.mark.parametrize(
+    ("text", "count"),
+    [
+        ("3,000", 1),
+        ("1,234,567.5 元", 2),
+        ("12:30", 1),
+        ("12：30", 1),
+        ("１２:３０:１５", 1),
+        ("100，200", 2),
+        ("1,2,3", 3),
+        ("3:2", 2),
+        ("2026-12-31", 1),
+    ],
+)
+def test_a_number_counts_as_one(complete_project: Path, text: str, count: int) -> None:
+    (complete_project / YUXIU / "文字/作品動機.md").write_text(
+        "字" * 100 + " " + text, "utf-8"
+    )
+
+    result = run(complete_project, "check", "育秀盃", "--confirm", "作品動機")
+
+    assert f"現在 {100 + count} 字" in result.stdout
 
 
 @pytest.mark.parametrize("count", [200, 300])
@@ -281,6 +370,9 @@ def test_file_that_is_too_large(complete_project: Path) -> None:
         ("示意圖：是", "示意圖：可能", "示意圖"),
         ("## 作品圖2", "## 作品圖3", "不認得標題「作品圖3」"),
         ("檔案：作品圖二.png", "檔案：作品圖一.png", "兩張作品圖是同一張"),
+        ("說明：三個主要畫面", "說明：Main screens", "作品圖2：說明這一段要用中文寫"),
+        ("說明：三個主要畫面", "說明：三個 *主要* 畫面", "作品圖2：說明不能用斜體"),
+        ("說明：三個主要畫面", "說明：待補", "作品圖2：說明是暫時的文字"),
     ],
 )
 def test_picture_rules(
@@ -290,6 +382,36 @@ def test_picture_rules(
     confirm(complete_project, "圖片說明")
 
     assert_draft(complete_project, message)
+
+
+@pytest.mark.parametrize(
+    ("name", "file"), [("圖片說明", "圖片說明.md"), ("海報", "海報.md")]
+)
+def test_confirm_refuses_an_empty_template(
+    complete_project: Path, tmp_path: Path, name: str, file: str
+) -> None:
+    empty = tmp_path / "空的"
+    empty.mkdir()
+    run(empty, "init", "育秀盃")
+    template = (empty / YUXIU / file).read_text("utf-8")
+    (complete_project / YUXIU / file).write_text(template, "utf-8")
+
+    result = run(complete_project, "check", "育秀盃", "--confirm", name)
+
+    assert result.returncode == 1
+    assert f"[{file}] 還沒有內容" in result.stdout
+    assert f"[{file}] 確認以後又改過" in run(complete_project, "check", "育秀盃").stdout
+
+
+def test_confirm_warns_about_empty_picture_fields(complete_project: Path) -> None:
+    edit(complete_project, "圖片說明.md", "說明：三個主要畫面", "說明：")
+    edit(complete_project, "圖片說明.md", "檔案：架構圖.png", "檔案：")
+
+    result = run(complete_project, "check", "育秀盃", "--confirm", "圖片說明")
+
+    assert result.returncode == 0
+    assert "作品圖2：還沒填「說明」" in result.stdout
+    assert "架構圖：還沒填「檔案」" in result.stdout
 
 
 def test_broken_picture(complete_project: Path) -> None:
@@ -341,6 +463,29 @@ def test_old_files_do_not_stay_next_to_new_ones(complete_project: Path) -> None:
         "我的筆記.txt",
         "backup_企劃書.pdf",
     }
+
+
+def test_a_file_of_the_student_with_the_same_name_is_kept(
+    complete_project: Path,
+) -> None:
+    run(complete_project, "make", "育秀盃")
+    before = outputs(complete_project)
+    edit(complete_project, "基本資料.md", "YS24-0099", "YS24-0100")
+    own = complete_project / OUTPUT / "YS24-0100_企劃書.pdf"
+    own.write_text("學生自己的檔案", "utf-8")
+
+    result = run(complete_project, "make", "育秀盃")
+
+    assert result.returncode == 2
+    assert "YS24-0100_企劃書.pdf" in result.stderr and "改名" in result.stderr
+    assert own.read_text("utf-8") == "學生自己的檔案"
+    assert outputs(complete_project) == before | {own.name}
+    # 舊的檔案還在，所以舊的清單也還在。
+    assert (complete_project / YUXIU / "最後的清單.md").is_file()
+
+    own.rename(own.with_name("我的企劃書.pdf"))
+    assert run(complete_project, "make", "育秀盃").returncode == 0
+    assert (complete_project / OUTPUT / "我的企劃書.pdf").is_file()
 
 
 def test_broken_files_are_explained(complete_project: Path) -> None:
