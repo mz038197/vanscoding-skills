@@ -8,7 +8,6 @@ from pathlib import Path
 
 from helpers import draw_picture, run
 from pptx import Presentation
-from pptx.enum.shapes import MSO_SHAPE
 from pptx.shapes.base import BaseShape
 from pptx.shapes.group import GroupShape
 from pptx.slide import Slide
@@ -87,7 +86,10 @@ def add_group(slide: Slide, name: str, rect: Rect, text: str | None) -> GroupSha
     group = slide.shapes.add_group_shape()
     group.name = name
     size = (Cm(width * SCALE), Cm(height * SCALE))
-    group.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, *size).name = PARTS[0]
+    # 主辦的底是手繪多邊形，和學生畫的長方形不同。
+    outline = group.shapes.build_freeform(0, 0)
+    outline.add_line_segments([(size[0], 0), size, (0, size[1])])
+    outline.convert_to_shape().name = PARTS[0]
     if text is not None:
         label = group.shapes.add_textbox(0, 0, *size)
         label.name, label.text_frame.text = PARTS[1], text

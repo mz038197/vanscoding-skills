@@ -6,14 +6,20 @@ import sys
 import threading
 import time
 import zipfile
+from collections.abc import Callable
 from copy import deepcopy
 from pathlib import Path
 
 import pytest
 from helpers import run
+from lxml import etree
 from PIL import Image
 from pptx import Presentation
+from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
+from pptx.opc.package import Part
+from pptx.oxml.ns import qn
+from pptx.presentation import Presentation as Pptx
 from pptx.shapes.base import BaseShape
 from pptx.slide import Slide
 from pptx.util import Cm
@@ -234,15 +240,17 @@ def test_our_shapes_inside_a_student_group_do_not_repeat(rotary_project: Path) -
     assert len(added(path)) == count
 
 
-# 再執行 make 時，每一個圖形會怎樣。情況的表格在 VC-594 的回報。
+# 再執行 make 時，每一個圖形會怎樣。情況的表格在 VC-594 的留言。
 
 
-def change(path: Path) -> tuple[object, Slide]:
+def change(path: Path) -> tuple[Pptx, Slide]:
     presentation = Presentation(path)
     return presentation, presentation.slides[0]
 
 
-def make_twice_with(project: Path, edit: object) -> tuple[list[str], list[str]]:
+def make_twice_with(
+    project: Path, edit: Callable[[Slide], None]
+) -> tuple[list[str], list[str]]:
     """make，在 PowerPoint 裡改，再 make。回傳第二次以前和以後的層次。"""
     path = project / "比賽文件" / TEMPLATE
     assert run(project, "make", "扶輪盃").returncode == 0
@@ -294,8 +302,59 @@ def test_shape_sent_to_back_is_visible_again(rotary_project: Path, name: str) ->
 
     assert before[0] == name
     assert_all_visible(after)
-    # 在主辦的每一個圖形上面，不只是自己的格子。
-    assert after.index(name) > max(after.index(f"標題 {n}") for n in LABELS)
+
+
+@pytest.mark.parametrize("is_grouped", [False, True])
+def test_shape_sent_to_back_does_not_hide_a_sticker(
+    rotary_project: Path, is_grouped: bool
+) -> None:
+    def send_to_back(slide: Slide) -> None:
+        text = ours(slide, "研究題目")
+        sticker = add_student_shape(slide, "貼紙", text)
+        (box,) = [s for s in slide.shapes if s.name == "格子 研究題目"]
+        box._element.addnext(sticker._element)
+        if is_grouped:
+            slide.shapes.add_group_shape([box, sticker])
+        slide.shapes._spTree.insert(2, text._element)
+
+    _, after = make_twice_with(rotary_project, send_to_back)
+
+    assert_all_visible(after)
+    assert after.index("貼紙") > after.index("研究題目")
+
+
+@pytest.mark.parametrize("is_nested", [False, True])
+def test_sticker_grouped_with_an_organizer_box_stays_above_ours(
+    rotary_project: Path, is_nested: bool
+) -> None:
+    places = {}
+
+    def group(slide: Slide) -> None:
+        (box,) = [s for s in slide.shapes if s.name == "格子 研究成果展示"]
+        base = add_student_shape(slide, "底色", ours(slide, "成果圖2"))
+        sticker = add_student_shape(slide, "貼紙", ours(slide, "成果圖1"))
+        places.update({s.name: (s.left, s.top, s.width) for s in (base, sticker)})
+        grouped = slide.shapes.add_group_shape([base, box, sticker])
+        if is_nested:
+            top = add_student_shape(slide, "最上", ours(slide, "成果圖2"))
+            slide.shapes.add_group_shape([grouped, top])
+
+    _, after = make_twice_with(rotary_project, group)
+
+    assert_all_visible(after)
+    results = [n for n, s in section_shapes().items() if s == "研究成果展示"]
+    assert after.index("底色") < after.index("格子 研究成果展示")
+    for sticker in ("貼紙", "最上") if is_nested else ("貼紙",):
+        assert after.index(sticker) > max(after.index(name) for name in results)
+    slide = Presentation(rotary_project / "比賽文件" / TEMPLATE).slides[0]
+    found = {
+        s.name: (s.left, s.top, s.width)
+        for s in leaves(slide.shapes)
+        if s.name in places
+    }
+    assert found == places
+    ids = [s.shape_id for s in slide.shapes]
+    assert len(ids) == len(set(ids))
 
 
 @pytest.mark.parametrize("name", ["研究題目", "架構圖", "成果圖2說明"])
@@ -411,6 +470,76 @@ def test_moved_and_resized_shapes_go_back(rotary_project: Path) -> None:
     assert after == before
 
 
+def test_box_grouped_with_a_second_sticker_stays_below_ours(
+    rotary_project: Path,
+) -> None:
+    def group_with(name: str) -> Callable[[Slide], None]:
+        def group(slide: Slide) -> None:
+            (box,) = [
+                s
+                for s in slide.shapes
+                if s.shape_type == 6
+                and any(leaf.name == "主辦的底" for leaf in leaves([s]))
+                and (s.left, s.top) == tuple(Cm(n) for n in BOXES["研究題目"][:2])
+            ]
+            sticker = add_student_shape(slide, name, ours(slide, "研究題目"))
+            slide.shapes.add_group_shape([box, sticker])
+
+        return group
+
+    make_twice_with(rotary_project, group_with("貼紙一"))
+    _, after = make_twice_with(rotary_project, group_with("貼紙二"))
+
+    assert_all_visible(after)
+    assert after.index("貼紙二") > after.index("研究題目")
+
+
+def test_student_rectangle_as_big_as_the_box_is_not_the_box(
+    rotary_project: Path,
+) -> None:
+    def group(slide: Slide) -> None:
+        (box,) = [s for s in slide.shapes if s.name == "格子 研究題目"]
+        base = add_student_shape(slide, "底色", box)
+        sticker = add_student_shape(slide, "貼紙", ours(slide, "研究題目"))
+        slide.shapes.add_group_shape([base, box, sticker])
+
+    _, after = make_twice_with(rotary_project, group)
+
+    assert_all_visible(after)
+    assert after.index("貼紙") > after.index("研究題目")
+
+
+def test_format_changed_in_powerpoint_is_reset(rotary_project: Path) -> None:
+    path = rotary_project / "比賽文件" / TEMPLATE
+    names = ("研究題目", "架構圖")
+
+    def looks() -> list[bytes]:
+        slide = Presentation(path).slides[0]
+        return [
+            etree.tostring(ours(slide, name)._element.find(qn("p:spPr")))
+            for name in names
+        ]
+
+    first = []
+
+    def change_format(slide: Slide) -> None:
+        first.extend(looks())
+        for name in names:
+            shape = ours(slide, name)
+            shape.rotation = 30
+            shape.line.color.rgb = RGBColor(255, 0, 0)
+            shape._element.find(f".//{qn('p:cNvPr')}").set("hidden", "1")
+
+    before, after = make_twice_with(rotary_project, change_format)
+
+    assert after == before
+    assert looks() == first
+    slide = Presentation(path).slides[0]
+    for name in names:
+        properties = ours(slide, name)._element.find(f".//{qn('p:cNvPr')}")
+        assert properties.get("hidden") is None
+
+
 def test_deleted_shapes_come_back(rotary_project: Path) -> None:
     def delete(slide: Slide) -> None:
         add_student_shape(slide, "貼紙", ours(slide, "成果圖1"))
@@ -435,6 +564,56 @@ def test_all_deleted_shapes_come_back(rotary_project: Path) -> None:
     assert_all_visible(after)
 
 
+REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+COMPATIBILITY = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+
+
+def wrap(element: etree._Element) -> None:
+    """和 PowerPoint 存有方程式的文字方塊一樣：新格式一份，給舊版看的一份。"""
+    wrapper = etree.Element(
+        f"{{{COMPATIBILITY}}}AlternateContent", nsmap={"mc": COMPATIBILITY}
+    )
+    element.addprevious(wrapper)
+    math = "http://schemas.microsoft.com/office/drawing/2010/main"
+    choice = etree.SubElement(
+        wrapper, f"{{{COMPATIBILITY}}}Choice", nsmap={"a14": math}
+    )
+    choice.set("Requires", "a14")
+    fallback = etree.SubElement(wrapper, f"{{{COMPATIBILITY}}}Fallback")
+    fallback.append(deepcopy(element))
+    choice.append(element)
+
+
+@pytest.mark.parametrize("is_grouped", [False, True])
+def test_text_with_an_equation_is_not_written_twice(
+    rotary_project: Path, is_grouped: bool
+) -> None:
+    path = rotary_project / "比賽文件" / TEMPLATE
+    assert run(rotary_project, "make", "扶輪盃").returncode == 0
+    presentation, slide = change(path)
+    text = ours(slide, "研究架構與方法")
+    text.text_frame.text = STUDENT["組員"]
+    if is_grouped:
+        sticker = add_student_shape(slide, "貼紙", text)
+        slide.shapes.add_group_shape([text, sticker])
+    wrap(text._element)
+    presentation.save(path)
+
+    assert_stops(rotary_project, "改過：研究架構與方法。", "刪掉那個文字方塊")
+
+
+def test_wrapped_copy_stops(rotary_project: Path) -> None:
+    path = rotary_project / "比賽文件" / TEMPLATE
+    assert run(rotary_project, "make", "扶輪盃").returncode == 0
+    presentation, slide = change(path)
+    copied = deepcopy(ours(slide, "研究題目")._element)
+    slide.shapes._spTree.append(copied)
+    wrap(copied)
+    presentation.save(path)
+
+    assert_stops(rotary_project, "複本：研究題目。")
+
+
 @pytest.mark.parametrize("name", ["研究題目", "成果圖1說明", "架構圖"])
 def test_copy_made_in_powerpoint_stops(rotary_project: Path, name: str) -> None:
     path = rotary_project / "比賽文件" / TEMPLATE
@@ -455,7 +634,9 @@ def test_copy_made_in_powerpoint_stops(rotary_project: Path, name: str) -> None:
     assert run(rotary_project, "make", "扶輪盃").returncode == 0
 
 
-def change_image(shape: BaseShape, change: object) -> None:
+def change_image(
+    shape: BaseShape, change: Callable[[Image.Image], Image.Image]
+) -> None:
     """換掉 pptx 裡的圖片檔，圖形的名稱不變，和「變更圖片」一樣。"""
     part = shape.part.related_part(shape._element.blip_rId)
     with Image.open(io.BytesIO(part.blob)) as opened:
@@ -485,6 +666,25 @@ def test_picture_changed_in_powerpoint_is_not_thrown_away(
     presentation.save(path)
     assert run(rotary_project, "make", "扶輪盃").returncode == 0
     assert_all_visible(layers(path))
+
+
+@pytest.mark.parametrize("content_type", ["image/webp", "image/jpeg"])
+def test_picture_that_cannot_be_read_counts_as_changed(
+    rotary_project: Path, content_type: str
+) -> None:
+    path = rotary_project / "比賽文件" / TEMPLATE
+    assert run(rotary_project, "make", "扶輪盃").returncode == 0
+    presentation, slide = change(path)
+    picture = ours(slide, "架構圖")._element
+    package = presentation.part.package
+    name = package.next_image_partname("webp")
+    part = Part(name, content_type, package, b"not a picture")
+    picture.find(f".//{qn('a:blip')}").set(
+        qn("r:embed"), slide.part.relate_to(part, f"{REL}/image")
+    )
+    presentation.save(path)
+
+    assert_stops(rotary_project, "換過或裁切過：架構圖。")
 
 
 def test_small_part_of_a_screenshot_changed_is_found(rotary_project: Path) -> None:

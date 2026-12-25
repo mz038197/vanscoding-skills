@@ -63,6 +63,10 @@ PAGE_TOLERANCE = 0.3
 # 圖片的記號：縮成這麼小的顏色。PowerPoint 存檔時可能重新壓縮圖片，所以容許小的差別。
 MARK_SIZE = (12, 12)
 MARK_TOLERANCE = 12  # 0～255，縮到三分之一再壓縮時，最多差 12
+# PowerPoint 用它包住舊版看不懂的圖形，例如有方程式的文字方塊。python-pptx 會跳過它。
+WRAPPER = (
+    "{http://schemas.openxmlformats.org/markup-compatibility/2006}AlternateContent"
+)
 GROUP_SETTINGS = {qn("p:nvGrpSpPr"), qn("p:grpSpPr"), qn("p:extLst")}
 
 
@@ -98,7 +102,7 @@ class RotaryFile:
 
     def fill(self, items: list[Item]) -> None:
         """換掉小程式上次加的圖形，留在原本的那一層。其他的圖形都不動。"""
-        old = {_own_name(shape)[0]: shape._element for shape in self._ours()}
+        old = {_own_name(shape.name)[0]: shape._element for shape in self._ours()}
         last = None
         for element in old.values():
             self._take_out_of_groups(element)
@@ -159,10 +163,22 @@ class RotaryFile:
         """小程式加的圖形，從最下面到最上面。"""
         return [shape for shape, _ in _walk(self._slide.shapes) if _is_ours(shape)]
 
+    def _wrapped_names(self) -> list[str]:
+        """小程式的圖形裡，被 PowerPoint 用相容格式包起來的。包起來就是學生改過。"""
+        found = []
+        for wrapper in self._slide.shapes._spTree.iter(WRAPPER):
+            # 同一個圖形在裡面有兩份：新格式一份，給舊版看的一份。
+            names = {node.get("name", "") for node in wrapper.iter(qn("p:cNvPr"))}
+            found += sorted(
+                {_own_name(name)[0] for name in names if name.startswith(OURS)}
+            )
+        return found
+
     def _stop_if_changed(self) -> None:
         """學生改過小程式加的圖形時停下來，因為重新產生會蓋掉。"""
         ours = self._ours()
-        count = Counter(_own_name(shape)[0] for shape in ours)
+        wrapped = self._wrapped_names()
+        count = Counter([*(_own_name(shape.name)[0] for shape in ours), *wrapped])
         if copies := [name for name, number in count.items() if number > 1]:
             raise Stop(
                 f"小程式加的圖形有在 PowerPoint 裡做的複本：{'、'.join(copies)}。\n"
@@ -170,9 +186,9 @@ class RotaryFile:
                 "請在 PowerPoint 刪掉不要的那一個、存檔、關掉，再執行一次。\n"
                 "要加自己的字時，請用新的文字方塊，不要用複本。"
             )
-        texts, pictures = [], []
+        texts, pictures = wrapped, []
         for shape in ours:
-            name, mark = _own_name(shape)
+            name, mark = _own_name(shape.name)
             if shape._element.tag == qn("p:pic"):
                 if _is_picture_changed(shape, mark):
                     pictures.append(name)
@@ -211,43 +227,57 @@ class RotaryFile:
             else:
                 group.addprevious(element)
             if below and above:
-                upper = deepcopy(group)
-                for copied in _members(upper):
-                    upper.remove(copied)
-                # 移動原本的圖形，因為裡面可能還有小程式的圖形。
-                for original in reversed(above):
-                    upper.find(qn("p:grpSpPr")).addnext(original)
-                upper.find(f"{qn('p:nvGrpSpPr')}/{qn('p:cNvPr')}").set(
-                    "id", str(shapes._next_shape_id)
-                )
-                element.addnext(upper)
+                element.addnext(self._split_group(group, above))
             elif not (below or above):
                 group.getparent().remove(group)
 
+    def _split_group(
+        self, group: etree._Element, above: list[etree._Element]
+    ) -> etree._Element:
+        """把群組上面的那些圖形移到另一個一樣的群組。圖形的位置不變。"""
+        upper = deepcopy(group)
+        for copied in _members(upper):
+            upper.remove(copied)
+        # 移動原本的圖形，因為裡面可能還有小程式的圖形。
+        for original in reversed(above):
+            upper.find(qn("p:grpSpPr")).addnext(original)
+        upper.find(f"{qn('p:nvGrpSpPr')}/{qn('p:cNvPr')}").set(
+            "id", str(self._slide.shapes._next_shape_id)
+        )
+        return upper
+
+    def _split_above(self, element: etree._Element) -> etree._Element:
+        """讓 element 是群組裡最上面的圖形，回傳最外面的群組。"""
+        while (group := element.getparent()) is not self._slide.shapes._spTree:
+            inside = _members(group)
+            if above := inside[inside.index(element) + 1 :]:
+                group.addnext(self._split_group(group, above))
+            element = group
+        return element
+
     def _raise_hidden(self, added: list[tuple[etree._Element, Rect]]) -> None:
-        """被主辦的圖形蓋住的，移到主辦的圖形上面。
+        """被主辦的圖形蓋住的，移到蓋住它的主辦圖形上面，一層也不多。
 
         沒有被蓋住的不移動，學生疊在上面的圖形才不會被蓋住。
+        學生的圖形和主辦的在同一個群組時，群組分成兩個，小程式的圖形放在中間。
         """
         tree = self._slide.shapes._spTree
-        organizer = []
-        for shape, rect in _find_organizer(self._slide)[0]:
-            top = shape._element
-            while top.getparent() is not tree:
-                top = top.getparent()
-            organizer.append((tree.index(top), rect))
-        hidden = [
-            element
-            for element, place in added
-            if any(
-                layer > tree.index(element) and _overlap(rect, place)
-                for layer, rect in organizer
-            )
+        organizer = [
+            (shape._element, rect) for shape, rect in _find_organizer(self._slide)[0]
         ]
-        above = tree[max(layer for layer, _ in organizer)]
-        for element in sorted(hidden, key=tree.index):
-            above.addnext(element)
-            above = element
+        placed: dict[etree._Element, etree._Element] = {}
+        for element, place in sorted(added, key=lambda pair: tree.index(pair[0])):
+            layer = {node: number for number, node in enumerate(tree.iter())}
+            covering = [
+                node
+                for node, rect in organizer
+                if layer[node] > layer[element] and _overlap(rect, place)
+            ]
+            if covering:
+                top = max(covering, key=layer.__getitem__)
+                below = placed[top] if top in placed else self._split_above(top)
+                below.addnext(element)
+                placed[top] = element
 
     def _drop_pictures(self, removed: list[etree._Element]) -> None:
         """拿掉沒有用到的圖片檔，不然每次產生時檔案都會變大。"""
@@ -319,9 +349,9 @@ def _is_ours(shape: BaseShape) -> bool:
     return shape.name.startswith(OURS)
 
 
-def _own_name(shape: BaseShape) -> tuple[str, str]:
+def _own_name(full_name: str) -> tuple[str, str]:
     """小程式的圖形的名稱，和內容的記號。"""
-    name, _, mark = shape.name.removeprefix(OURS).partition(" ")
+    name, _, mark = full_name.removeprefix(OURS).partition(" ")
     return name, mark
 
 
@@ -351,7 +381,13 @@ def _is_picture_changed(shape: BaseShape, mark: str) -> bool:
     try:
         old = base64.b64decode(mark)
         new = _picture_mark(shape.image.blob)
-    except (OSError, ValueError, KeyError, Image.DecompressionBombError):
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        AttributeError,  # python-pptx 不認得的圖片格式，例如 WebP
+        Image.DecompressionBombError,
+    ):
         return True
     return len(old) != len(new) or any(
         abs(a - b) > MARK_TOLERANCE for a, b in zip(old, new)
@@ -419,9 +455,12 @@ def _find_organizer(slide: Slide) -> tuple[list[tuple[BaseShape, Rect]], list[st
     missing = []
 
     def look_for(what: str, matches: Iterator[tuple[BaseShape, Rect]]) -> None:
-        # 學生的圖形可能和格子一樣大。最下面的才是主辦的。
-        if match := next(matches, None):
-            found.append(match)
+        # 學生的圖形可能和格子一樣大。主辦的格子是手繪多邊形，都一樣時選最下面的。
+        ordered = sorted(
+            matches, key=lambda pair: pair[0].shape_type != MSO_SHAPE_TYPE.FREEFORM
+        )
+        if ordered:
+            found.append(ordered[0])
         else:
             missing.append(what)
 
@@ -438,7 +477,9 @@ def _find_organizer(slide: Slide) -> tuple[list[tuple[BaseShape, Rect]], list[st
         return (
             (shape, rect)
             for shape, rect in shapes
-            if _is_near((rect.left, rect.top), (box.left, box.top))
+            # 不看群組。學生的群組，或以前分出來的群組，可能和格子一樣大。
+            if shape.shape_type != MSO_SHAPE_TYPE.GROUP
+            and _is_near((rect.left, rect.top), (box.left, box.top))
             and _is_near((rect.width, rect.height), (box.width, box.height))
         )
 
