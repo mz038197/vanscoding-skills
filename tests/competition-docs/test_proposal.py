@@ -414,6 +414,19 @@ def test_confirm_warns_about_empty_picture_fields(complete_project: Path) -> Non
     assert "架構圖：還沒填「檔案」" in result.stdout
 
 
+def test_content_that_the_student_does_not_know(complete_project: Path) -> None:
+    """太短的文字和缺一格的海報可以確認。內容會放進草稿，只列出缺的部分。"""
+    write_confirmed(complete_project, "作品動機", "我們有兩位組員在圖書館當小義工。")
+    path = complete_project / YUXIU / "海報.md"
+    before, _, _ = path.read_text("utf-8").partition("## 亮點3")
+    path.write_text(before + "## 亮點3\n中文：\n英文：\n", "utf-8")
+    confirm(complete_project, "海報")
+    assert_draft(complete_project, "[文字/作品動機.md] 現在", "亮點3（中文）：還沒有內容")
+    result = run(complete_project, "check", "育秀盃")
+    assert "有 3 件事要改" in result.stdout
+    assert "還沒確認" not in result.stdout
+
+
 def test_broken_picture(complete_project: Path) -> None:
     (complete_project / "比賽文件/圖片/架構圖.png").write_text("不是圖片", "utf-8")
 
