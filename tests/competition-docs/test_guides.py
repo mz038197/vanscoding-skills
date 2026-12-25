@@ -176,8 +176,8 @@ def test_rotary_guide_has_the_pictures_of_the_program(new_project: Path) -> None
 @pytest.mark.parametrize(
     ("result", "poster", "step"),
     [
-        ("成果圖1", "海報畫面2", "使用者看到 AI 的結果的那一步"),
-        ("成果圖2", "海報畫面1", "使用者給作品東西的那一步"),
+        ("成果圖1", "海報畫面1", "使用者給作品東西的那一步"),
+        ("成果圖2", "海報畫面2", "使用者看到 AI 的結果的那一步"),
     ],
 )
 def test_rotary_guide_reuses_the_picture_of_the_same_step(
