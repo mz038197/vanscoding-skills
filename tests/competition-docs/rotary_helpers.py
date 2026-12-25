@@ -8,6 +8,7 @@ from pathlib import Path
 from helpers import draw_picture, run
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE
+from pptx.shapes.base import BaseShape
 from pptx.shapes.group import GroupShape
 from pptx.slide import Slide
 from pptx.util import Cm
@@ -144,3 +145,24 @@ def make_rotary_project(project: Path) -> None:
     draw_picture(pictures / "地圖畫面.png", (1600, 1000), "#79b791")
     confirm(project, *CONFIRM_ALL)
     make_template(project / "比賽文件" / TEMPLATE)
+
+
+def added(path: Path) -> list[BaseShape]:
+    """小程式加的圖形。測試的範本只有群組。"""
+    return [s for s in Presentation(path).slides[0].shapes if s.shape_type != 6]
+
+
+def text_of(shape: BaseShape) -> str:
+    return shape.text_frame.text if shape.has_text_frame else ""
+
+
+def pptx_files(project: Path) -> list[str]:
+    return sorted(path.name for path in (project / "比賽文件").glob("*.pptx"))
+
+
+def student_values(path: Path) -> dict[str, str]:
+    return {
+        shape.name.removeprefix("內容 "): text_of(shape.shapes[0])
+        for shape in Presentation(path).slides[0].shapes
+        if shape.name.startswith("內容 ")
+    }

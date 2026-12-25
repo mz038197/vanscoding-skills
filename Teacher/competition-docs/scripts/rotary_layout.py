@@ -36,10 +36,6 @@ class Rect:
     def center(self) -> tuple[float, float]:
         return self.left + self.width / 2, self.top + self.height / 2
 
-    def contains(self, point: tuple[float, float]) -> bool:
-        x, y = point
-        return self.left <= x <= self.left + self.width and self.top <= y <= self.bottom
-
 
 @dataclass(frozen=True)
 class Section:
@@ -127,6 +123,11 @@ class TextItem:
     is_centered: bool = False
     is_middle: bool = False
 
+    @property
+    def line_height(self) -> float:
+        """每一行的高度，pt。"""
+        return self.size * LINE_HEIGHT
+
 
 @dataclass(frozen=True)
 class PictureItem:
@@ -140,15 +141,6 @@ Item = TextItem | PictureItem
 
 def _caption_name(title: str) -> str:
     return f"{title}說明"
-
-
-def section_of_items() -> dict[str, str]:
-    """小程式可能放的每一個圖形，和它在哪一個格子。"""
-    items = {name: name for name in SECTIONS}
-    for section, titles in SECTION_PICTURES.items():
-        for title in titles:
-            items |= {title: section, _caption_name(title): section}
-    return items
 
 
 def lay_out(entry: Entry) -> tuple[list[Item], list[Problem]]:

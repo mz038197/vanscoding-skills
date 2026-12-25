@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pillow>=11,<13", "pypdf>=5,<7"]
+# dependencies = ["pillow>=11,<13", "pypdf>=5,<7", "python-pptx>=1,<2"]
 # ///
 """比賽文件的小程式：建立資料夾（init）、產生檔案（make）、檢查（check）。
 
@@ -17,6 +17,8 @@ from PIL import Image
 
 sys.dont_write_bytecode = True  # 不在學生的 skill 資料夾裡留下 __pycache__
 
+import rotary
+import rotary_entry
 import yuxiu
 import yuxiu_entry
 from names import Names
@@ -27,7 +29,9 @@ USAGE = """\
   uv run <這個小程式> init 育秀盃                      建立「比賽文件」資料夾
   uv run <這個小程式> check 育秀盃                     檢查
   uv run <這個小程式> check 育秀盃 --confirm 作品動機  學生看過並同意後，記錄這段文字已確認
-  uv run <這個小程式> make 育秀盃                      產生檔案"""
+  uv run <這個小程式> make 育秀盃                      產生檔案
+扶輪盃時，把「育秀盃」換成「扶輪盃」。可以確認的名稱不一樣，例如「研究題目」。"""
+COMPETITIONS = {yuxiu_entry.NAME: yuxiu, rotary_entry.NAME: rotary}
 
 
 class Parser(argparse.ArgumentParser):
@@ -43,14 +47,19 @@ def parse_arguments() -> argparse.Namespace:
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("init", "make", "check"):
         command = commands.add_parser(name)
-        command.add_argument("competition", choices=[yuxiu_entry.NAME])
+        command.add_argument("competition", choices=list(COMPETITIONS))
         if name == "check":
             command.add_argument("--confirm", nargs="+", metavar="名稱")
     return parser.parse_args()
 
 
 def init(workspace: Workspace, competition: str) -> int:
-    created = workspace.create(competition, yuxiu_entry.templates())
+    if competition == rotary_entry.NAME:
+        # 扶輪盃直接填主辦的 pptx，沒有「產生的檔案」。
+        templates = rotary_entry.templates()
+        created = workspace.create(competition, templates, has_outputs=False)
+    else:
+        created = workspace.create(competition, yuxiu_entry.templates())
     print(
         f"「{FOLDER_NAME}」資料夾在：{Names(workspace.root).quote(str(workspace.root))}"
     )
@@ -68,9 +77,10 @@ def main() -> int:
     if arguments.command == "init":
         return init(workspace, arguments.competition)
     workspace.require(arguments.competition)
+    competition = COMPETITIONS[arguments.competition]
     if arguments.command == "check" and arguments.confirm:
-        return yuxiu.confirm(workspace, arguments.confirm)
-    return yuxiu.build(workspace, write=arguments.command == "make")
+        return competition.confirm(workspace, arguments.confirm)
+    return competition.build(workspace, write=arguments.command == "make")
 
 
 if __name__ == "__main__":
