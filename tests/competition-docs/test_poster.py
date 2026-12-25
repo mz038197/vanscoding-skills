@@ -50,6 +50,7 @@ def test_complete_work_becomes_a_poster_and_two_pictures(
     photo = complete_project / "比賽文件/圖片/作品圖一.png"
     with Image.open(photo) as image:
         image.save(photo, exif=exif)
+    confirm(complete_project, "看過作品圖1")
 
     result = run(complete_project, "make", "育秀盃")
 
@@ -127,7 +128,7 @@ def test_every_allowed_length_fits(
 ) -> None:
     write_poster(complete_project, longest)
     draw_picture(complete_project / "比賽文件/圖片/拍照畫面.png", screenshot, "#e2a15b")
-    confirm(complete_project, "海報")
+    confirm(complete_project, "海報", "看過畫面1")
 
     result = run(complete_project, "check", "育秀盃")
 

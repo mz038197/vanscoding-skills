@@ -6,6 +6,7 @@
 import hashlib
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -80,9 +81,15 @@ def read_text(path: Path) -> str:
 
 
 def parse_fields(
-    text: str, where: str, allowed: dict[str, tuple[str, ...]]
+    text: str,
+    where: str,
+    allowed: dict[str, tuple[str, ...]],
+    quote: Callable[[str], str],
 ) -> tuple[dict[str, Section], list[Problem]]:
-    """解析「欄位：內容」。allowed 是每個「## 標題」可以有的欄位，沒有標題的用 ""。"""
+    """解析「欄位：內容」。allowed 是每個「## 標題」可以有的欄位，沒有標題的用 ""。
+
+    問題裡引用學生的文字時都經過 quote，才不會印出名字檔的名字。
+    """
     sections: dict[str, Section] = {}
     problems: list[Problem] = []
     current: str | None = ""
@@ -97,11 +104,8 @@ def parse_fields(
             current = title
             if title not in allowed:
                 current = None  # 跳過整段，只說一次
-                problems.append(
-                    Problem(where, f"不認得標題「{title}」", f"標題只能用{titles}。")
-                    if titles
-                    else Problem(where, f"不認得標題「{title}」", "刪掉這一段。")
-                )
+                fix = f"標題只能用{titles}。" if titles else "刪掉這一段。"
+                problems.append(Problem(where, f"不認得標題「{quote(title)}」", fix))
             elif title in sections:
                 problems.append(
                     Problem(where, f"標題「{title}」出現兩次", "只留下一段。")
@@ -121,7 +125,9 @@ def parse_fields(
                 if options
                 else f"把這一行放到標題下面。標題可以用{titles}。"
             )
-            problems.append(Problem(where, f"{place}看不懂這一行「{line}」", fix))
+            problems.append(
+                Problem(where, f"{place}看不懂這一行「{quote(line)}」", fix)
+            )
             continue
         fields = sections.setdefault(current, Section()).fields
         name = match[1]
@@ -143,12 +149,15 @@ class Workspace:
     def require(self, competition: str) -> None:
         if not (self.root / competition).is_dir():
             raise Stop(
-                f"在 {self.root.parent} 找不到「{FOLDER_NAME}/{competition}」資料夾。\n"
+                f"在現在的資料夾裡找不到「{FOLDER_NAME}/{competition}」。\n"
                 f"請先到專案的資料夾，再執行 init {competition}。"
             )
 
     def create(self, competition: str, templates: dict[str, str]) -> list[str]:
-        """建立資料夾，只寫還沒有的檔案。回傳新建立的檔案。"""
+        """建立資料夾，只寫還沒有的檔案。回傳新建立的檔案。
+
+        templates 的檔名從「比賽文件」開始算。
+        """
         if self.root.exists() and not self.root.is_dir():
             raise Stop(f"已經有一個檔案叫「{FOLDER_NAME}」。請先把它改名，再執行一次。")
         for folder in (self.root / PICTURES, self.root / competition / OUTPUT):
@@ -156,11 +165,11 @@ class Workspace:
         self._protect_names()
         created = []
         for name, content in templates.items():
-            path = self.root / competition / name
+            path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             if not path.exists():
                 path.write_text(content, "utf-8")
-                created.append(f"{competition}/{name}")
+                created.append(name)
         return created
 
     def _protect_names(self) -> None:
@@ -189,7 +198,7 @@ class Workspace:
             pass
         raise Stop(
             f"「{FOLDER_NAME}/{CONFIRMATIONS}」壞掉了，這個檔只能由小程式寫。\n"
-            "請刪掉它，再請學生重新確認每一段文字。"
+            "請刪掉它，再請學生重新確認每一段文字和每張圖片。"
         )
 
     def is_confirmed(self, key: str, content: bytes) -> bool | None:

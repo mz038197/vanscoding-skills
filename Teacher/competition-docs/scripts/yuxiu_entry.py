@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import markup
+from names import NAMES_FILE, NAMES_TEMPLATE, Names
 from palettes import PALETTES
 from PIL import Image
 from workspace import (
@@ -103,6 +104,24 @@ DECLARATIONS = {
     "採用": "本專案開發之作品採用團隊曾獲競賽獎勵之作品，至少應有 50% 差異，說明如上。",
 }
 
+# Coding Agent 寫的作品狀況。只用在最後的清單，不會讓檔案變成草稿。
+STATUS_FILE = "作品狀況.md"
+THEME_TITLE = "主題"
+THEME_FITS = "符合"
+THEME_MAY_NOT_FIT = "可能不符"
+PLANNED_TITLE = "預計的功能"
+STATUS_TEMPLATE = f"""\
+# 作品狀況
+
+<!-- 這個檔只用在最後的清單，不會放進文件，也不用確認。 -->
+
+## {THEME_TITLE}
+<!-- 作品和校園的「教、學、管」有沒有關係，寫「{THEME_FITS}」或「{THEME_MAY_NOT_FIT}」 -->
+
+## {PLANNED_TITLE}
+<!-- 還沒做好的功能，一行一個，用「- 」開頭。都做好了就寫「無」 -->
+"""
+
 PICTURES_FILE = "圖片說明.md"
 # 每張圖片的欄位。架構圖不是作品畫面，所以沒有「示意圖」這一欄。
 PICTURE_FIELDS = {
@@ -116,11 +135,18 @@ PICTURE_FIELDS = {
 # 要另外上傳的作品圖片，和它的檔名。
 WORKS = {"作品圖1": "圖片1", "作品圖2": "圖片2"}
 OPTIONAL_PICTURES = {"畫面2", "畫面3"}
+# 學生看過圖片以後，用「看過」加標題確認，例如「看過畫面1」。
+SEEN = "看過"
 
 
 def templates() -> dict[str, str]:
-    files = {INFO_FILE: INFO_TEMPLATE, PICTURES_FILE: _pictures_template()}
-    files[POSTER_FILE] = _poster_template()
+    """init 要建立的檔案，檔名從「比賽文件」開始算。"""
+    files = {
+        INFO_FILE: INFO_TEMPLATE,
+        PICTURES_FILE: _pictures_template(),
+        POSTER_FILE: _poster_template(),
+        STATUS_FILE: STATUS_TEMPLATE,
+    }
     for name, rule in TEXTS.items():
         limit = (
             f"，{rule.minimum}～{rule.maximum} {rule.unit}"
@@ -130,7 +156,9 @@ def templates() -> dict[str, str]:
             else ""
         )
         files[f"文字/{name}.md"] = f"<!-- {rule.label}{limit} -->\n"
-    return files
+    return {NAMES_FILE: NAMES_TEMPLATE} | {
+        f"{NAME}/{file}": content for file, content in files.items()
+    }
 
 
 def _poster_template() -> str:
@@ -182,7 +210,7 @@ class PosterText:
 
 @dataclass
 class Entry:
-    """可以放進文件的內容。沒填、填錯或還沒確認的內容不在裡面。"""
+    """可以放進文件的內容。沒填、填錯或還沒確認的內容不在裡面，名字換成「（名字）」。"""
 
     info: dict[str, str] = field(default_factory=dict)
     texts: dict[str, str] = field(default_factory=dict)
@@ -191,14 +219,15 @@ class Entry:
     poster: dict[str, PosterText] = field(default_factory=dict)
 
 
-def load(workspace: Workspace) -> tuple[Entry, list[Problem]]:
+def load(workspace: Workspace, names: Names) -> tuple[Entry, list[Problem]]:
     """讀全部的內容，並列出內容的所有問題。"""
     folder = workspace.root / NAME
     entry = Entry()
-    problems = _load_info(folder, entry)
-    problems += _load_texts(workspace, entry)
-    problems += _load_pictures(workspace, entry)
-    problems += _load_poster(workspace, entry)
+    problems = [*names.problems]
+    problems += _load_info(folder, entry, names)
+    problems += _load_texts(workspace, entry, names)
+    problems += _load_pictures(workspace, entry, names)
+    problems += _load_poster(workspace, entry, names)
     if entry.info.get("舊作聲明") == "採用" and entry.texts.get("其它競賽", "").rstrip(
         "。"
     ) in ("無", "沒有"):
@@ -212,12 +241,35 @@ def load(workspace: Workspace) -> tuple[Entry, list[Problem]]:
     return entry, problems
 
 
-def _load_info(folder: Path, entry: Entry) -> list[Problem]:
+def _name_problems(
+    names: Names, where: str, text: str, part: str = ""
+) -> list[Problem]:
+    """文字裡有沒有名字檔的名字。沒有 part 時，說是第幾段，空一行算下一段。"""
+    found = names.find(text)
+    if part:
+        places = [part] if found else []
+    else:
+        starts = [m.start() for m in re.finditer(r"\S(?:.|\n(?!\n))*", text)]
+        numbers = [sum(first <= start for first in starts) for start, _ in found]
+        places = [f"第 {number} 段" for number in dict.fromkeys(numbers)]
+    return [
+        Problem(
+            where,
+            f"{place}有名字檔裡的名字",
+            "學生自己改這一段，換成不寫名字的說法，例如「我們學校」。",
+        )
+        for place in places
+    ]
+
+
+def _load_info(folder: Path, entry: Entry, names: Names) -> list[Problem]:
     try:
         text = read_text(folder / INFO_FILE)
     except Unreadable as error:
         return [error.at(INFO_FILE)]
-    sections, problems = parse_fields(text, INFO_FILE, {"": tuple(INFO_FIXES)})
+    sections, problems = parse_fields(
+        text, INFO_FILE, {"": tuple(INFO_FIXES)}, names.quote
+    )
     fields = sections[""].fields if "" in sections else {}
     for name, fix in INFO_FIXES.items():
         value = unicodedata.normalize("NFKC", fields.get(name, ""))
@@ -231,25 +283,34 @@ def _load_info(folder: Path, entry: Entry) -> list[Problem]:
         if not value:
             problems.append(Problem(INFO_FILE, f"還沒填「{name}」", fix))
         elif not valid:
-            problems.append(Problem(INFO_FILE, f"{name}不能是「{value}」", fix))
+            problems.append(
+                Problem(INFO_FILE, f"{name}不能是「{names.quote(value)}」", fix)
+            )
+        elif found := _name_problems(names, INFO_FILE, value, f"{name}："):
+            problems += found
+            # 競賽編號會變成檔名，所以有名字時不用它。
+            if name == "隊伍名稱":
+                entry.info[name] = names.mask(fields[name])
         else:
             entry.info[name] = fields[name] if name == "隊伍名稱" else value
     return problems
 
 
-def text_problems(name: str, text: str) -> list[Problem]:
-    """「文字」資料夾裡一段文字自己的規則。"""
-    return _rule_problems(TEXTS[name], f"文字/{name}.md", text)
+def content_problems(name: str, text: str, names: Names) -> list[Problem]:
+    """一個可以確認的檔案，內容自己的規則。"""
+    if name == "海報":
+        return _parse_poster(text, names)[1]
+    if name == "圖片說明":
+        return _parse_pictures(text, names)[1]
+    file = f"文字/{name}.md"
+    return _rule_problems(TEXTS[name], file, text) + _name_problems(names, file, text)
 
 
-def poster_problems(text: str) -> list[Problem]:
-    """「海報.md」全部文字的規則。"""
-    return _parse_poster(text)[1]
-
-
-def _parse_poster(text: str) -> tuple[dict[str, PosterText], list[Problem]]:
+def _parse_poster(
+    text: str, names: Names
+) -> tuple[dict[str, PosterText], list[Problem]]:
     allowed = {part: tuple(rules) for part, rules in POSTER_RULES.items()}
-    sections, problems = parse_fields(text, POSTER_FILE, allowed)
+    sections, problems = parse_fields(text, POSTER_FILE, allowed, names.quote)
     poster = {}
     for part, rules in POSTER_RULES.items():
         fields = sections[part].fields if part in sections else {}
@@ -257,17 +318,22 @@ def _parse_poster(text: str) -> tuple[dict[str, PosterText], list[Problem]]:
             problems += _rule_problems(
                 rule, POSTER_FILE, fields.get(language, ""), f"{rule.label}："
             )
+            problems += _name_problems(
+                names, POSTER_FILE, fields.get(language, ""), f"{rule.label}："
+            )
         if any(fields.values()):
-            poster[part] = PosterText(fields.get("中文", ""), fields.get("英文", ""))
+            poster[part] = PosterText(
+                names.mask(fields.get("中文", "")), names.mask(fields.get("英文", ""))
+            )
     return poster, problems
 
 
-def _load_poster(workspace: Workspace, entry: Entry) -> list[Problem]:
+def _load_poster(workspace: Workspace, entry: Entry, names: Names) -> list[Problem]:
     try:
         text = read_text(workspace.root / NAME / POSTER_FILE)
     except Unreadable as error:
         return [error.at(POSTER_FILE)]
-    poster, problems = _parse_poster(text)
+    poster, problems = _parse_poster(text, names)
     if unconfirmed := _confirmation_problem(workspace, "海報", text):
         problems += unconfirmed
     else:
@@ -341,7 +407,7 @@ def _confirmation_problem(workspace: Workspace, name: str, text: str) -> list[Pr
     return [Problem(file, what, fix)]
 
 
-def _load_texts(workspace: Workspace, entry: Entry) -> list[Problem]:
+def _load_texts(workspace: Workspace, entry: Entry, names: Names) -> list[Problem]:
     folder = workspace.root / NAME / "文字"
     problems = []
     contents = {}
@@ -351,14 +417,14 @@ def _load_texts(workspace: Workspace, entry: Entry) -> list[Problem]:
         except Unreadable as error:
             problems.append(error.at(f"文字/{name}.md"))
             continue
-        problems += text_problems(name, text)
+        problems += content_problems(name, text, names)
         if not text:
             continue
         contents[name] = text
         if unconfirmed := _confirmation_problem(workspace, name, text):
             problems += unconfirmed
         else:
-            entry.texts[name] = text
+            entry.texts[name] = names.mask(text)
     total = sum(
         markup.count_words(text)
         for name, text in contents.items()
@@ -375,18 +441,32 @@ def _load_texts(workspace: Workspace, entry: Entry) -> list[Problem]:
     return problems
 
 
-def _load_pictures(workspace: Workspace, entry: Entry) -> list[Problem]:
+def _parse_pictures(
+    text: str, names: Names
+) -> tuple[dict[str, dict[str, str]], list[Problem]]:
+    """每張圖片的欄位，沒有填的可以不放的圖片不在裡面。"""
+    sections, problems = parse_fields(text, PICTURES_FILE, PICTURE_FIELDS, names.quote)
+    pictures = {}
+    for title in PICTURE_FIELDS:
+        fields = sections[title].fields if title in sections else {}
+        if title in OPTIONAL_PICTURES and not any(fields.values()):
+            continue
+        pictures[title] = fields
+        problems += _name_problems(
+            names, PICTURES_FILE, fields.get("說明", ""), f"{title}：說明"
+        )
+    return pictures, problems
+
+
+def _load_pictures(workspace: Workspace, entry: Entry, names: Names) -> list[Problem]:
     try:
         text = read_text(workspace.root / NAME / PICTURES_FILE)
     except Unreadable as error:
         return [error.at(PICTURES_FILE)]
-    sections, problems = parse_fields(text, PICTURES_FILE, PICTURE_FIELDS)
+    parsed, problems = _parse_pictures(text, names)
     pictures = {}
-    for title, names in PICTURE_FIELDS.items():
-        fields = sections[title].fields if title in sections else {}
-        if title in OPTIONAL_PICTURES and not any(fields.values()):
-            continue
-        found, picture = _load_picture(workspace, title, names, fields)
+    for title, fields in parsed.items():
+        found, picture = _load_picture(workspace, title, fields, names)
         problems += found
         if picture:
             pictures[title] = picture
@@ -402,49 +482,92 @@ def _load_pictures(workspace: Workspace, entry: Entry) -> list[Problem]:
     return problems
 
 
+PICTURE_FIXES = {
+    "檔案": f"把圖片放進「{FOLDER_NAME}/{PICTURES}」，再填檔名，例如：首頁.png。",
+    "說明": "用一句話說明圖片裡有什麼。",
+    "示意圖": "不是作品真的畫面就填「是」，真的截圖填「否」。",
+}
+
+
 def _load_picture(
-    workspace: Workspace, title: str, names: tuple[str, ...], fields: dict[str, str]
+    workspace: Workspace, title: str, fields: dict[str, str], names: Names
 ) -> tuple[list[Problem], Picture | None]:
-    fixes = {
-        "檔案": f"把圖片放進「{FOLDER_NAME}/{PICTURES}」，再填檔名，例如：首頁.png。",
-        "說明": "用一句話說明圖片裡有什麼。",
-        "示意圖": "不是作品真的畫面就填「是」，真的截圖填「否」。",
-    }
-
-    def problem(what: str, fix: str) -> Problem:
-        return Problem(PICTURES_FILE, f"{title}：{what}", fix)
-
     problems = [
-        problem(f"還沒填「{name}」", fixes[name])
-        for name in names
-        if not fields.get(name)
+        Problem(PICTURES_FILE, f"{title}：還沒填「{name}」", PICTURE_FIXES[name])
+        for name in PICTURE_FIELDS[title]
+        if name != "檔案" and not fields.get(name)
     ]
     mock = fields.get("示意圖", "")
     if mock and mock not in ("是", "否"):
-        problems.append(problem(f"示意圖不能是「{mock}」", fixes["示意圖"]))
+        problems.append(
+            Problem(
+                PICTURES_FILE,
+                f"{title}：示意圖不能是「{names.quote(mock)}」",
+                PICTURE_FIXES["示意圖"],
+            )
+        )
+    path = _find_picture(workspace, title, fields, names)
+    if isinstance(path, Problem):
+        return [path, *problems], None
+    # 圖片換過以後，內容的指紋不同，要重新確認。
+    seen = workspace.is_confirmed(_seen_key(title), path.read_bytes())
+    unseen = Problem(
+        PICTURES_FILE,
+        f"{title}：學生還沒確認看過這張圖片"
+        if seen is None
+        else f"{title}：確認以後又換過圖片",
+        f"請學生打開「{FOLDER_NAME}/{PICTURES}」裡的這張圖片，看圖片裡有沒有學校、系所、"
+        f"老師或組員的名字。沒有的話，執行 check {NAME} --confirm {SEEN}{title}。",
+    )
+    if problems:
+        return problems + ([] if seen else [unseen]), None
+    picture = Picture(path, names.mask(fields["說明"]), mock == "是")
+    # 還沒看過的圖片也放進草稿，學生才看得到版面。
+    return [] if seen else [unseen], picture
+
+
+def _find_picture(
+    workspace: Workspace, title: str, fields: dict[str, str], names: Names
+) -> Path | Problem:
+    """圖片的位置，而且確定打得開。"""
     file = fields.get("檔案", "")
-    if not file:
-        return problems, None
     folder = (workspace.root / PICTURES).resolve()
     path = (folder / file).resolve()
-    if not path.is_relative_to(folder):
-        problems.append(problem("圖片不在規定的資料夾", fixes["檔案"]))
+    fix = PICTURE_FIXES["檔案"]
+    if not file:
+        what = "還沒填「檔案」"
+    elif not path.is_relative_to(folder):
+        what = "圖片不在規定的資料夾"
     elif not path.is_file():
-        problems.append(problem(f"找不到圖片「{file}」", fixes["檔案"]))
+        what = f"找不到圖片「{names.quote(file)}」"
     else:
         try:
             with Image.open(path) as image:
                 image.load()
+            return path
         except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
-            problems.append(
-                problem(
-                    f"打不開圖片「{file}」",
-                    "換成 PNG 或 JPEG 圖片，或換一張比較小的圖片。",
-                )
-            )
-    if problems:
-        return problems, None
-    return [], Picture(path, fields["說明"], mock == "是")
+            what = f"打不開圖片「{names.quote(file)}」"
+            fix = "換成 PNG 或 JPEG 圖片，或換一張比較小的圖片。"
+    return Problem(PICTURES_FILE, f"{title}：{what}", fix)
+
+
+def _seen_key(title: str) -> str:
+    return f"{NAME}/{SEEN}{title}"
+
+
+def seen_picture(
+    workspace: Workspace, title: str, names: Names
+) -> tuple[str, bytes, str] | Problem:
+    """學生看過的圖片：確認紀錄的名稱、圖片的內容和檔名。"""
+    try:
+        text = read_text(workspace.root / NAME / PICTURES_FILE)
+    except Unreadable as error:
+        return error.at(PICTURES_FILE)
+    fields = _parse_pictures(text, names)[0].get(title, {})
+    path = _find_picture(workspace, title, fields, names)
+    if isinstance(path, Problem):
+        return path
+    return _seen_key(title), path.read_bytes(), fields["檔案"]
 
 
 def confirmable_files() -> dict[str, str]:

@@ -19,6 +19,7 @@ sys.dont_write_bytecode = True  # 不在學生的 skill 資料夾裡留下 __pyc
 
 import yuxiu
 import yuxiu_entry
+from names import Names
 from workspace import FOLDER_NAME, Stop, Workspace
 
 USAGE = """\
@@ -50,7 +51,9 @@ def parse_arguments() -> argparse.Namespace:
 
 def init(workspace: Workspace, competition: str) -> int:
     created = workspace.create(competition, yuxiu_entry.templates())
-    print(f"「{FOLDER_NAME}」資料夾在：{workspace.root}")
+    print(
+        f"「{FOLDER_NAME}」資料夾在：{Names(workspace.root).quote(str(workspace.root))}"
+    )
     if created:
         print("新建立的檔案：")
         print("\n".join(f"  {name}" for name in created))
@@ -81,8 +84,9 @@ if __name__ == "__main__":
         print(stop, file=sys.stderr)
         sys.exit(2)
     except OSError as error:
+        names = Names(Path.cwd() / FOLDER_NAME)
         print(
-            f"不能讀或寫這個檔案：{error.filename}\n"
+            f"不能讀或寫這個檔案：{names.quote(str(error.filename))}\n"
             "請先關掉正在使用它的程式，再執行一次。",
             file=sys.stderr,
         )

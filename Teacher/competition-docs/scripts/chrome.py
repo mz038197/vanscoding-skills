@@ -87,5 +87,5 @@ def _run(chrome: Path, page: Path, *options: str) -> str:
         except subprocess.TimeoutExpired:
             raise Stop("Chrome 太久沒有回應。請再執行一次。") from None
         except OSError:
-            raise Stop(f"不能執行 {chrome}。\n{INSTALL}") from None
+            raise Stop(f"不能執行電腦上的 Google Chrome。\n{INSTALL}") from None
     return result.stdout.decode("utf-8", "replace")

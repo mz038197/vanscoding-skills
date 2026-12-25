@@ -4,10 +4,12 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import checklist
 import markup
 import pictures
 import poster
 import proposal
+from names import Names
 from palettes import DEFAULT_PALETTE, PALETTES
 from workspace import Problem, Stop, Unreadable, Workspace, read_text
 from yuxiu_entry import (
@@ -15,16 +17,19 @@ from yuxiu_entry import (
     MAX_BYTES,
     MAX_PAGES,
     NAME,
+    PICTURE_FIELDS,
     POSTER_FILE,
+    SEEN,
     TEXTS,
     WORKS,
     Entry,
     confirmable_files,
+    content_problems,
     load,
-    poster_problems,
-    text_problems,
+    seen_picture,
 )
 
+CHECKLIST_FILE = "最後的清單.md"
 FILE_ORDER = [
     "企劃書.pdf",
     "作品名稱和說明.txt",
@@ -33,59 +38,65 @@ FILE_ORDER = [
 ]
 
 
-def confirm(workspace: Workspace, names: list[str]) -> int:
-    """記錄學生確認過的內容，並印出記錄的是哪一份內容。"""
+def confirm(workspace: Workspace, wanted: list[str]) -> int:
+    """記錄學生確認過的文字和看過的圖片，並印出記錄的是哪一份內容。"""
+    names = Names(workspace.root)
     files = confirmable_files()
-    names = [name.removesuffix(".md") for name in names]
-    if unknown := [name for name in names if name not in files]:
+    pictures_to_see = {f"{SEEN}{title}": title for title in PICTURE_FIELDS}
+    wanted = [name.removesuffix(".md") for name in wanted]
+    allowed = [*files, *pictures_to_see]
+    if unknown := [name for name in wanted if name not in allowed]:
         raise Stop(
-            f"不認得「{'、'.join(unknown)}」。可以確認的名稱是：{'、'.join(files)}。"
+            f"不認得「{names.quote('、'.join(unknown))}」。"
+            f"可以確認的名稱是：{'、'.join(allowed)}。"
         )
-    contents = {}
+    records = {}
+    messages = []
     problems = []
-    for name in names:
+    reminders = []
+    for name in wanted:
+        if title := pictures_to_see.get(name):
+            seen = seen_picture(workspace, title, names)
+            if isinstance(seen, Problem):
+                problems.append(seen)
+                continue
+            key, content, file = seen
+            records[key] = content
+            messages.append(f"已記錄學生看過「{title}」的圖片：{names.quote(file)}\n")
+            continue
         try:
             text = read_text(workspace.root / NAME / files[name])
         except Unreadable as error:
             problems.append(error.at(files[name]))
             continue
         if not text:
-            problems += [
+            problems.append(
                 Problem(files[name], "還沒有內容", "先寫好內容，再請學生確認。")
-            ]
-        contents[name] = text
+            )
+        records[f"{NAME}/{files[name]}"] = text.encode()
+        messages.append(f"已記錄學生確認的「{name}」：\n{names.quote(text)}\n")
+        reminders += content_problems(name, text, names)
     if problems:
         print("沒有記錄任何確認：")
         print_problems(problems)
         return 1
-    workspace.confirm({f"{NAME}/{files[n]}": t.encode() for n, t in contents.items()})
-    for name, text in contents.items():
-        print(f"已記錄學生確認的「{name}」：\n{text}\n")
-    reminders = [
-        problem
-        for name, text in contents.items()
-        for problem in _content_problems(name, text)
-    ]
+    workspace.confirm(records)
+    print("\n".join(messages))
     if reminders:
         print("內容已經記錄，但是還有規則沒通過。改完要再確認一次：")
         print_problems(reminders)
     return 0
 
 
-def _content_problems(name: str, text: str) -> list[Problem]:
-    if name == "海報":
-        return poster_problems(text)
-    return text_problems(name, text) if name in TEXTS else []
-
-
 def print_problems(problems: list[Problem]) -> None:
-    for number, problem in enumerate(problems, 1):
-        print(f"{number}. {problem}")
+    print("\n".join(checklist.numbered(problems)))
 
 
 def build(workspace: Workspace, write: bool) -> int:
-    """檢查全部的規則。write 是 True 時也產生檔案。"""
-    entry, problems = load(workspace)
+    """檢查全部的規則。write 是 True 時也產生檔案和最後的清單。"""
+    names = Names(workspace.root)
+    entry, problems = load(workspace, names)
+    status = checklist.load_status(workspace, entry, names)
     try:
         files, found = _make_files(entry)
     except Stop:
@@ -99,8 +110,16 @@ def build(workspace: Workspace, write: bool) -> int:
         print_problems(problems)
     else:
         print("檢查全部通過。")
+    if status.reminders:
+        print("提醒（不影響交件）：")
+        print_problems(status.reminders)
     if write:
-        _write_files(workspace, entry, files, is_draft=bool(problems))
+        target = workspace.root / NAME / CHECKLIST_FILE
+        # 中途停下來時，不留下和檔案不合的舊清單。
+        target.unlink(missing_ok=True)
+        _write_files(workspace, entry, names, files, is_draft=bool(problems))
+        target.write_text(checklist.render(entry, problems, status), "utf-8")
+        print(f"最後的清單：\n  {names.quote(str(target))}")
     return 1 if problems else 0
 
 
@@ -169,7 +188,11 @@ def _website_text(entry: Entry) -> str:
 
 
 def _write_files(
-    workspace: Workspace, entry: Entry, files: dict[str, bytes], is_draft: bool
+    workspace: Workspace,
+    entry: Entry,
+    names: Names,
+    files: dict[str, bytes],
+    is_draft: bool,
 ) -> None:
     number = entry.info.get("競賽編號")
     prefix = ("草稿_" if is_draft else "") + (f"{number}_" if number else "")
@@ -178,4 +201,4 @@ def _write_files(
     )
     print("產生的草稿，還不能交件：" if is_draft else "產生的檔案：")
     for path in paths:
-        print(f"  {path}")
+        print(f"  {names.quote(str(path))}")
