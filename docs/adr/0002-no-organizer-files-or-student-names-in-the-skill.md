@@ -15,6 +15,6 @@ This repo is public, and a file that was public once cannot be taken back. So th
 
 ## Consequences
 
-- The rule not to read the 名字檔 is an instruction, not a lock. A Coding Agent can still open the file.
-- The program cannot read text inside a picture. The student must look at each picture for names.
+- The rules not to read the 名字檔 and the 扶輪盃 pptx are instructions, not locks. A Coding Agent can still open the files.
+- The program cannot read text inside a picture. For 育秀盃, the student must look at each picture for names.
 - When the organizer changes the pptx, the version check must change too.

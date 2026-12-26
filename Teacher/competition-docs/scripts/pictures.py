@@ -2,6 +2,7 @@
 
 import io
 from pathlib import Path
+from typing import BinaryIO
 
 from PIL import Image, ImageMath, ImageOps
 
@@ -15,7 +16,7 @@ FULL_BLEED_TOLERANCE = 0.02
 MARGIN = 180
 
 
-def open_flat(source: Path) -> Image.Image:
+def open_flat(source: Path | BinaryIO) -> Image.Image:
     """轉正、透明的地方變白色，也去掉照片裡的作者和位置資訊。"""
     with Image.open(source) as opened:
         image = ImageOps.exif_transpose(opened)

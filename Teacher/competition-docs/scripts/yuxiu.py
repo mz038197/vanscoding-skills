@@ -44,7 +44,6 @@ TIGHT_FIXES = {
     "最下面三欄": "縮短「技術」、「測試結果」和「接下來」裡最長的字。",
     "全部": "縮短「問題」、「做法」和重點，或少一個步驟、一個部分。",
 }
-CHECKLIST_FILE = "最後的清單.md"
 GRID_FOLDER = "格子圖"
 FILE_ORDER = [
     "企劃書.pdf",
@@ -94,18 +93,14 @@ def confirm(workspace: Workspace, wanted: list[str]) -> int:
         reminders += content_problems(name, text, names)
     if problems:
         print("沒有記錄任何確認：")
-        print_problems(problems)
+        checklist.print_problems(problems)
         return 1
     workspace.confirm(records)
     print("\n".join(messages))
     if reminders:
         print("內容已經記錄，但是還有規則沒通過。改完要再確認一次：")
-        print_problems(reminders)
+        checklist.print_problems(reminders)
     return 0
-
-
-def print_problems(problems: list[Problem]) -> None:
-    print("\n".join(checklist.numbered(problems)))
 
 
 def grid(workspace: Workspace) -> int:
@@ -141,12 +136,12 @@ def grid(workspace: Workspace) -> int:
         )
     if made and waiting:
         print("還沒有做的：")
-        print_problems(waiting)
+        checklist.print_problems(waiting)
     elif not made:
         problems = waiting + problems
     if problems:
         print("做不出格子圖：")
-        print_problems(problems)
+        checklist.print_problems(problems)
     return 1 if problems else 0
 
 
@@ -160,21 +155,29 @@ def build(workspace: Workspace, write: bool) -> int:
     except Stop:
         if problems:
             print(f"目前有 {len(problems)} 件事要改：")
-            print_problems(problems)
+            checklist.print_problems(problems)
         raise
     problems += found
     if problems:
         print(f"檢查沒有通過，有 {len(problems)} 件事要改：")
-        print_problems(problems)
+        checklist.print_problems(problems)
     else:
         print("檢查全部通過。")
     if status.reminders:
         print("提醒（不影響交件）：")
-        print_problems(status.reminders)
+        checklist.print_problems(status.reminders)
     if write:
-        target = workspace.root / NAME / CHECKLIST_FILE
+        target = workspace.root / NAME / checklist.FILE
         _write_files(workspace, entry, names, files, target, is_draft=bool(problems))
-        target.write_text(checklist.render(entry, problems, status), "utf-8")
+        content = checklist.render(
+            NAME,
+            problems,
+            status.reminders,
+            checklist.next_steps(entry, status),
+            checklist.DATES,
+            before_handing_in="上傳前，自己再看一次每個檔案。",
+        )
+        target.write_text(content, "utf-8")
         print(f"最後的清單：\n  {names.quote(str(target))}")
     return 1 if problems else 0
 

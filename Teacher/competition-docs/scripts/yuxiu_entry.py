@@ -9,7 +9,13 @@ import markup
 import poster_entry
 from names import NAMES_FILE, NAMES_TEMPLATE, Names
 from palettes import PALETTES
-from PIL import Image
+from picture_files import (
+    MOCK_VALUES,
+    PICTURES_FILE,
+    Picture,
+    find_picture,
+    parse_pictures,
+)
 from poster_entry import Poster
 from textrules import (
     NONE,
@@ -25,6 +31,7 @@ from workspace import (
     Problem,
     Unreadable,
     Workspace,
+    confirmation_problem,
     parse_fields,
     read_text,
 )
@@ -100,7 +107,6 @@ STATUS_TEMPLATE = f"""\
 <!-- 還沒做好的功能，一行一個，用「- 」開頭。都做好了就寫「無」 -->
 """
 
-PICTURES_FILE = "圖片說明.md"
 # 每張圖片的欄位。
 # 海報畫面的說明是「海報.md」的重點，所以沒有「說明」這一欄。
 PICTURE_FIELDS = {
@@ -159,13 +165,6 @@ def _pictures_template() -> str:
     for title, fields in PICTURE_FIELDS.items():
         lines += ["", f"## {title}", *(f"{name}：" for name in fields)]
     return "\n".join(lines) + "\n"
-
-
-@dataclass(frozen=True)
-class Picture:
-    path: Path
-    caption: str
-    is_mock: bool
 
 
 @dataclass
@@ -261,21 +260,13 @@ def _load_poster(workspace: Workspace, entry: Entry, names: Names) -> list[Probl
     except Unreadable as error:
         return [error.at(poster_entry.FILE)]
     poster, problems = poster_entry.parse(text, names)
-    if unconfirmed := _confirmation_problem(workspace, "海報", text):
+    if unconfirmed := confirmation_problem(
+        workspace, NAME, "海報", poster_entry.FILE, text
+    ):
         problems += unconfirmed
     else:
         entry.poster = poster
     return problems
-
-
-def _confirmation_problem(workspace: Workspace, name: str, text: str) -> list[Problem]:
-    file = confirmable_files()[name]
-    confirmed = workspace.is_confirmed(f"{NAME}/{file}", text.encode())
-    if confirmed:
-        return []
-    what = "學生還沒確認" if confirmed is None else "確認以後又改過"
-    fix = f"請學生看過，同意後執行 check {NAME} --confirm {name}。"
-    return [Problem(file, what, fix)]
 
 
 def _load_texts(workspace: Workspace, entry: Entry, names: Names) -> list[Problem]:
@@ -292,7 +283,9 @@ def _load_texts(workspace: Workspace, entry: Entry, names: Names) -> list[Proble
         if not text:
             continue
         contents[name] = text
-        if unconfirmed := _confirmation_problem(workspace, name, text):
+        if unconfirmed := confirmation_problem(
+            workspace, NAME, name, f"文字/{name}.md", text
+        ):
             problems += unconfirmed
         else:
             entry.texts[name] = names.mask(text)
@@ -321,33 +314,16 @@ def _parse_pictures(
 ) -> tuple[dict[str, dict[str, str]], list[Problem]]:
     """每張圖片的欄位，沒有填的可以不放的圖片不在裡面。"""
     text = OLD_SECTION.sub("", text)
-    sections, problems = parse_fields(text, PICTURES_FILE, PICTURE_FIELDS, names.quote)
-    pictures = {}
-    for title, required in PICTURE_FIELDS.items():
-        fields = sections[title].fields if title in sections else {}
-        if title in OPTIONAL_PICTURES and not any(fields.values()):
-            continue
-        pictures[title] = fields
-        problems += [
-            Problem(PICTURES_FILE, f"{title}：還沒填「{name}」", PICTURE_FIXES[name])
-            for name in required
-            if not fields.get(name)
-        ]
-        mock = fields.get("示意圖", "")
-        if mock and mock not in MOCK_VALUES:
-            problems.append(
-                Problem(
-                    PICTURES_FILE,
-                    f"{title}：示意圖不能是「{names.quote(mock)}」",
-                    PICTURE_FIXES["示意圖"],
-                )
-            )
-        if caption := fields.get("說明", ""):
-            part = f"{title}：說明"
-            rule = TextRule(part, one_line=True)
-            problems += rule_problems(rule, PICTURES_FILE, caption, part)
-            problems += name_problems(names, PICTURES_FILE, caption, part)
-    return pictures, problems
+
+    def caption_problems(part: str, caption: str) -> list[Problem]:
+        rule = TextRule(part, one_line=True)
+        return rule_problems(rule, PICTURES_FILE, caption, part) + name_problems(
+            names, PICTURES_FILE, caption, part
+        )
+
+    return parse_pictures(
+        text, PICTURE_FIELDS, OPTIONAL_PICTURES, names, caption_problems
+    )
 
 
 def _load_pictures(workspace: Workspace, entry: Entry, names: Names) -> list[Problem]:
@@ -380,19 +356,13 @@ def _load_pictures(workspace: Workspace, entry: Entry, names: Names) -> list[Pro
             problems.append(
                 Problem(PICTURES_FILE, f"{what}是同一張", "選兩張不一樣的圖片。")
             )
-    if unconfirmed := _confirmation_problem(workspace, "圖片說明", text):
+    if unconfirmed := confirmation_problem(
+        workspace, NAME, "圖片說明", PICTURES_FILE, text
+    ):
         problems += unconfirmed
     else:
         entry.pictures = pictures
     return problems
-
-
-PICTURE_FIXES = {
-    "檔案": f"把圖片放進「{FOLDER_NAME}/{PICTURES}」，再填檔名，例如：首頁.png。",
-    "說明": "用一句話說明圖片裡有什麼。",
-    "示意圖": "不是作品真的畫面就填「是」，真的截圖填「否」。",
-}
-MOCK_VALUES = ("是", "否")
 
 
 def _load_picture(
@@ -401,7 +371,7 @@ def _load_picture(
     """圖片檔案的問題，和可以放進文件的圖片。欄位的問題在 _parse_pictures。"""
     if not fields.get("檔案"):
         return [], None
-    path = _find_picture(workspace, title, fields, names)
+    path = find_picture(workspace, title, fields, names)
     if isinstance(path, Problem):
         return [path], None
     # 圖片換過以後，內容的指紋不同，要重新確認。
@@ -432,31 +402,6 @@ def _load_picture(
     return problems, Picture(path, names.mask(fields.get("說明", "")), mock == "是")
 
 
-def _find_picture(
-    workspace: Workspace, title: str, fields: dict[str, str], names: Names
-) -> Path | Problem:
-    """圖片的位置，而且確定打得開。"""
-    file = fields.get("檔案", "")
-    folder = (workspace.root / PICTURES).resolve()
-    path = (folder / file).resolve()
-    fix = PICTURE_FIXES["檔案"]
-    if not file:
-        what = "還沒填「檔案」"
-    elif not path.is_relative_to(folder):
-        what = "圖片不在規定的資料夾"
-    elif not path.is_file():
-        what = f"找不到圖片「{names.quote(file)}」"
-    else:
-        try:
-            with Image.open(path) as image:
-                image.load()
-            return path
-        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
-            what = f"打不開圖片「{names.quote(file)}」"
-            fix = "換成 PNG 或 JPEG 圖片，或換一張比較小的圖片。"
-    return Problem(PICTURES_FILE, f"{title}：{what}", fix)
-
-
 def poster_screen(
     workspace: Workspace, title: str, names: Names
 ) -> tuple[Path | Problem, bool]:
@@ -466,7 +411,7 @@ def poster_screen(
     except Unreadable as error:
         return error.at(PICTURES_FILE), True
     fields = _parse_pictures(text, names)[0].get(title, {})
-    return _find_picture(workspace, title, fields, names), bool(fields.get("檔案"))
+    return find_picture(workspace, title, fields, names), bool(fields.get("檔案"))
 
 
 def _seen_key(title: str) -> str:
@@ -482,7 +427,7 @@ def seen_picture(
     except Unreadable as error:
         return error.at(PICTURES_FILE)
     fields = _parse_pictures(text, names)[0].get(title, {})
-    path = _find_picture(workspace, title, fields, names)
+    path = find_picture(workspace, title, fields, names)
     if isinstance(path, Problem):
         return path
     return _seen_key(title), path.read_bytes(), fields["檔案"]

@@ -1,9 +1,14 @@
 """引導內容的文字。情況的表格在 VC-597 的留言。"""
 
 import re
+import sys
+from copy import deepcopy
+from pathlib import Path
 
 import pytest
-from helpers import REPO
+from helpers import REPO, run
+from pptx import Presentation
+from rotary_helpers import DRAFT, TEMPLATE, TEXTS, make_template, ours
 
 SKILL = REPO / "Teacher/competition-docs"
 
@@ -129,3 +134,272 @@ def test_readme_backup_sentence_finds_the_skill() -> None:
     assert "把 `.agents` 換成 `.claude`" in text
     assert "change `.agents` to `.claude`" in text
     assert "範圍時選 **Project**" in text and "Select **Project**" in text
+
+
+# 扶輪盃的引導內容要和小程式一樣。
+
+
+def rotary_guide() -> str:
+    return (SKILL / "references/rotary-texts.md").read_text("utf-8")
+
+
+@pytest.fixture(scope="module")
+def new_project(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    project = tmp_path_factory.mktemp("new")
+    assert run(project, "init", "扶輪盃").returncode == 0
+    return project
+
+
+def test_rotary_guide_has_the_fields_and_limits_of_the_program(
+    new_project: Path,
+) -> None:
+    guide = re.findall(r"^### \d\. (\S+?)（(.+)）$", rotary_guide(), re.MULTILINE)
+    program = {}
+    for path in (new_project / "比賽文件/扶輪盃/文字").iterdir():
+        note = path.read_text("utf-8").removeprefix("<!-- ").split("。")[0]
+        name, limit = note.removesuffix(" -->\n").split("，", 1)
+        assert name == path.stem
+        program[name] = limit
+
+    assert [name for name, _ in guide] == list(TEXTS)
+    assert dict(guide) == program
+
+
+def test_rotary_guide_has_the_pictures_of_the_program(new_project: Path) -> None:
+    template = (new_project / "比賽文件/扶輪盃/圖片說明.md").read_text("utf-8")
+    rows = re.findall(r"^\| (架構圖|成果圖\d) \|", rotary_guide(), re.MULTILINE)
+
+    assert rows == re.findall(r"^## (.+)$", template, re.MULTILINE)
+    assert "30 字內。" in template and "說明 30 字內" in rotary_guide()
+
+
+@pytest.mark.parametrize(
+    ("result", "poster", "step"),
+    [
+        ("成果圖1", "海報畫面1", "使用者給作品東西的那一步"),
+        ("成果圖2", "海報畫面2", "使用者看到 AI 的結果的那一步"),
+    ],
+)
+def test_rotary_guide_reuses_the_picture_of_the_same_step(
+    result: str, poster: str, step: str
+) -> None:
+    yuxiu_guide = (SKILL / "references/yuxiu-pictures.md").read_text("utf-8")
+
+    assert re.search(rf"^\| {result} \|.*{step}", rotary_guide(), re.MULTILINE)
+    assert re.search(rf"^\| {poster} \| {step}", yuxiu_guide, re.MULTILINE)
+    assert f"- {result} 用{poster} 的檔案。" in rotary_guide()
+
+
+def drawing_guide() -> tuple[str, str, str]:
+    """請學生自己畫架構圖：訊息前面的規則、給學生的訊息，和用育秀盃的圖的那一段。"""
+    part = rotary_guide().split("### 架構圖")[1].split("### 成果圖1")[0]
+    reuse, drawing = part.split("其他情況請學生自己畫。")
+    rule, message = drawing.split("> 現在準備「架構圖」。")
+    return rule, message, reuse
+
+
+# 情況的表格在 VC-594 的留言，一列一個。
+@pytest.mark.parametrize(
+    ("start", "words"),
+    [
+        ("- 3 個以下：", ["橫的一排，由左到右：〈每一個方塊〉"]),
+        (
+            "- 4 個以上：",
+            ["兩排", "第一排由左到右：〈前一半", "第二排在下面，由右到左：〈其他"],
+        ),
+        ("- 4 個以上：", ["單數時第一排多一個"]),
+        ("一排太長時", ["同一個名稱只列一次"]),
+        (
+            "> 1. 〈上面選的那一句〉",
+            ["每個方塊只畫一次", "箭頭畫回同一個方塊", "字要大"],
+        ),
+        ("一排太長時", ["照箭頭裡第一次出現的順序", "放進下面訊息的第 1 點"]),
+        ("> 1. 〈上面選的那一句〉", ["箭頭只照上面的清單畫"]),
+    ],
+)
+def test_rotary_guide_says_how_to_arrange_the_architecture_picture(
+    start: str, words: list[str]
+) -> None:
+    rule, message, _ = drawing_guide()
+    (line,) = [x for x in (rule + message).splitlines() if x.startswith(start)]
+
+    places = [line.find(word) for word in words]
+    assert -1 not in places and places == sorted(places)
+
+
+def test_rotary_guide_does_not_arrange_the_picture_of_yuxiu() -> None:
+    assert not re.search("一排|兩排", drawing_guide()[2])
+
+
+def test_rotary_guide_confirms_every_name_that_the_program_knows(
+    new_project: Path,
+) -> None:
+    result = run(new_project, "check", "扶輪盃", "--confirm", "沒有這個名稱")
+    known = result.stderr.split("可以確認的名稱是：")[1].strip().rstrip("。")
+
+    names = re.findall(r"`check 扶輪盃 --confirm (\S+)`", rotary_guide())
+
+    assert names == known.split("、")
+
+
+def test_rotary_only_student_answers_11_topics(new_project: Path) -> None:
+    progress = (new_project / "比賽文件/進度.md").read_text("utf-8")
+    items = re.findall(r"^- \[ \] (.+)$", progress, re.MULTILINE)
+    topics = [i for i in items if "（育秀盃）" not in i and i != "一句話"]
+    questions = (SKILL / "references/questions.md").read_text("utf-8")
+
+    assert len(topics) == 11
+    assert "回答 11 題" in rotary_guide()
+    assert "改成「共 11 題」" in questions
+
+
+def stop_rows() -> dict[str, list[str]]:
+    """小程式停下來的表格：每一列要找的字。"""
+    table = rotary_guide().split("| 小程式說 | 告訴學生 |")[1].split("\n\n")[0]
+    cells = [line.split("|")[1].strip() for line in table.splitlines()[2:]]
+    return {cell: re.findall(r"「(.+?)」", cell) for cell in cells if "「" in cell}
+
+
+def change_in_powerpoint(path: Path, case: str) -> None:
+    presentation = Presentation(path)
+    slide = presentation.slides[0]
+    if case == "edited":
+        ours(slide, "研究題目").text_frame.text = "自己改的題目"
+    elif case == "picture":
+        ours(slide, "架構圖").crop_left = 0.2
+    elif case == "copy":
+        copied = deepcopy(ours(slide, "研究題目")._element)
+        slide.shapes._spTree.append(copied)
+    presentation.save(path)
+
+
+def folder_format_stops() -> list[str]:
+    """folder-format.md 的「扶輪盃」裡，小程式停下來的每一種情況。"""
+    text = (SKILL / "references/folder-format.md").read_text("utf-8")
+    table = text.split("結束碼是 2，不改任何檔案：")[1].split("\n\n")[1]
+    return [line.split("|")[1].strip() for line in table.splitlines()[2:]]
+
+
+@pytest.mark.parametrize(
+    ("case", "words", "row"),
+    [
+        ("missing", "裡沒有扶輪盃的 pptx", "沒有 pptx"),
+        ("two", "不知道要填哪一個", "兩個以上的 pptx"),
+        ("version", "認得的版本不一樣", "版本不對"),
+        ("broken", "檔案可能壞了", "打不開 pptx"),
+        pytest.param(
+            "open",
+            "正在使用它",
+            "正在使用檔案",
+            marks=pytest.mark.skipif(
+                sys.platform != "win32", reason="只有 Windows 會鎖住打開的檔案"
+            ),
+        ),
+        ("edited", "在 PowerPoint 裡改過", "填的文字在 PowerPoint 裡改過"),
+        ("picture", "在 PowerPoint 裡換過或裁切過", "圖片在 PowerPoint 裡換過"),
+        ("copy", "在 PowerPoint 裡做的複本", "做的複本"),
+    ],
+)
+def test_guides_have_one_row_for_each_stop(
+    rotary_project: Path, case: str, words: str, row: str
+) -> None:
+    path = rotary_project / "比賽文件" / TEMPLATE
+    if case == "missing":
+        path.unlink()
+    elif case == "two":
+        make_template(path.with_name(DRAFT))
+    elif case == "version":
+        make_template(path, slides=2)
+    elif case == "broken":
+        path.write_bytes(b"not a pptx")
+    elif case != "open":
+        assert run(rotary_project, "make", "扶輪盃").returncode == 0
+        change_in_powerpoint(path, case)
+
+    if case == "open":
+        with path.open("rb"):
+            result = run(rotary_project, "make", "扶輪盃")
+    else:
+        result = run(rotary_project, "make", "扶輪盃")
+
+    assert result.returncode == 2
+    found = [
+        phrases
+        for phrases in stop_rows().values()
+        if any(phrase in result.stderr for phrase in phrases)
+    ]
+    assert len(found) == 1 and words in found[0]
+    assert len([line for line in folder_format_stops() if row in line]) == 1
+
+
+def test_guides_have_the_stops_that_are_hard_to_make() -> None:
+    source = "".join(
+        (SKILL / f"scripts/{name}.py").read_text("utf-8")
+        for name in ("rotary_pptx", "competition_docs")
+    )
+    phrases = [phrase for row in stop_rows().values() for phrase in row]
+    for words, row in (
+        ("剛好被存過", "剛好被存過"),
+        ("不能讀或寫", "正在使用檔案"),
+        ("產生的 pptx 不對", "產生的 pptx 不對"),
+    ):
+        assert words in source and words in phrases
+        assert len([line for line in folder_format_stops() if row in line]) == 1
+
+
+def test_rotary_guide_does_not_repeat_the_file_name() -> None:
+    guide = rotary_guide()
+
+    assert "make 印出的檔名" not in guide and "小程式列的檔名" not in guide
+    assert "不說出 pptx 的檔名" in guide
+    final = guide[guide.index("> 扶輪盃的海報填好了") :].splitlines()[0]
+    assert "`比賽文件`" in final and "「草稿_」" in final
+
+
+def test_rotary_guide_does_not_ask_for_the_text_of_a_copy() -> None:
+    (row,) = [line for line in rotary_guide().splitlines() if "做的複本」 |" in line]
+
+    for words in ("刪掉", "新的文字方塊", "不要請學生貼"):
+        assert words in row
+
+
+def test_rotary_only_does_not_skip_a_text_for_a_yuxiu_topic() -> None:
+    rules = [line for line in rotary_guide().splitlines() if line.startswith("- ")]
+    (rule,) = [line for line in rules if "一直是 `[ ]`" in line]
+
+    for words in ("「比賽：」只有扶輪盃", "（育秀盃）", "「資料」", "不因為"):
+        assert words in rule
+
+
+def test_guides_say_what_making_again_changes() -> None:
+    text = (SKILL / "references/folder-format.md").read_text("utf-8")
+    (rule,) = [line for line in text.splitlines() if "只換掉自己加的圖形" in line]
+
+    for words in ("位置、大小", "移動過", "都會留著"):
+        assert words in rule
+
+
+def test_skill_starts_both_competitions_and_protects_the_pptx() -> None:
+    text = (SKILL / "SKILL.md").read_text("utf-8")
+    description = re.search(r"^description: (.+)$", text, re.MULTILINE)
+
+    assert description
+    for name in ("育秀盃", "扶輪盃"):
+        assert f"「我要準備{name}」" in description[1]
+    assert "扶輪盃的海報還在準備" not in text
+    (rule,) = [line for line in text.splitlines() if line.startswith("- **不讀扶輪盃")]
+    for words in (".pptx", "不打開", "轉檔", "截圖", "不問學生組別、學校和組員"):
+        assert words in rule
+
+
+def test_every_linked_reference_exists() -> None:
+    for path in [SKILL / "SKILL.md", *(SKILL / "references").glob("*.md")]:
+        for link in re.findall(r"\]\((?!https?:)([^)#]+)\)", path.read_text("utf-8")):
+            assert (path.parent / link).is_file(), f"{path.name}: {link}"
+
+
+def test_readme_says_how_to_start_each_competition() -> None:
+    text = (REPO / "README.md").read_text("utf-8")
+
+    for sentence in ("「我要準備扶輪盃」", "「我要準備育秀盃和扶輪盃」"):
+        assert text.count(sentence) == 2
