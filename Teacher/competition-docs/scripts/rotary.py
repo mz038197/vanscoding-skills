@@ -15,7 +15,11 @@ from rotary_pptx import DRAFT, RotaryFile
 from workspace import FOLDER_NAME, Problem, Stop, Unreadable, Workspace, read_text
 
 FILL_IN = "在 PowerPoint 填組別、學校和組員"
-DATES = ["小程式不知道扶輪盃的截止日期，請問老師。"]
+DATES = [
+    "2027-01-08：扶輪盃報名截止。把原型概念說明和家長同意書交給老師。",
+    "2027-01-21 中午 12 點：海報檔案截止，要寄給主辦單位。寄到哪裡，請問老師。",
+    "2027-01-22 中午 12 點：海報紙截止，要交給主辦單位。怎麼交，請問老師。",
+]
 
 
 def confirm(workspace: Workspace, wanted: list[str]) -> int:

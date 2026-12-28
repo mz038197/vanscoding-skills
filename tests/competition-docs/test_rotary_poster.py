@@ -221,7 +221,7 @@ def test_school_names_are_allowed(rotary_project: Path) -> None:
     assert "海風高中的找書系統" in texts
 
 
-def test_checklist_says_what_is_next_without_dates(rotary_project: Path) -> None:
+def test_checklist_says_what_is_next_and_the_dates(rotary_project: Path) -> None:
     run(rotary_project, "make", "扶輪盃")
 
     text = (rotary_project / CHECKLIST).read_text("utf-8")
@@ -231,7 +231,12 @@ def test_checklist_says_what_is_next_without_dates(rotary_project: Path) -> None
     assert "找人試用作品" in text
     assert "問老師" in text
     dates = text[text.index("## 之後的日期") :]
-    assert not re.search(r"\d", dates)
+    assert re.findall(r"^- (\S+)", dates, re.MULTILINE) == [
+        "2027-01-08：扶輪盃報名截止。把原型概念說明和家長同意書交給老師。",
+        "2027-01-21",
+        "2027-01-22",
+    ]
+    assert dates.count("中午 12 點") == 2
 
 
 def test_marks_become_bold_text_and_real_lists(rotary_project: Path) -> None:
