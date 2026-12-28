@@ -1,7 +1,7 @@
 ---
 name: competition-docs
 description: 一步一步引導學生準備育秀盃和扶輪盃的比賽文件：讀專案或把想法收成一句話、問固定的題目並照學生的回答追問、寫文字、放圖片，產生育秀盃的企劃書 PDF、作品說明、攤位海報和作品圖片，帶學生到官網報名和上傳；或寫扶輪盃報名要交的原型概念說明，填好海報 pptx。學生說「我要準備育秀盃」、「我要準備扶輪盃」或兩個都要、要接著做比賽文件、要改比賽文件，或要報名育秀盃或扶輪盃、上傳育秀盃時使用。
-version: "1.8.1"
+version: "1.8.2"
 updated: "2026-12-28"
 ---
 
@@ -89,6 +89,8 @@ uv run 〈skill 資料夾〉/scripts/competition_docs.py make 育秀盃
 ### 接著做
 
 學生說要報名或上傳育秀盃時，直接做第 9 步。
+
+`進度.md` 有「扶輪盃報名：不能報名」時，先做 rotary-signup.md 的「老師說不能報名」。它說接著做育秀盃時，才做下面的。
 
 下面兩種情況，先照 [references/rotary-signup.md](references/rotary-signup.md) 做扶輪盃的報名，再從第 1 項接著做。`進度.md` 沒有「（育秀盃）」的項目還有 `[ ]` 時，報名以前先問那些項目：
 
@@ -265,11 +267,11 @@ uv run 〈skill 資料夾〉/scripts/competition_docs.py make 育秀盃
 
 `進度.md` 還有 `[ ]`，而且學生沒有說要停下來時，回到最上面的 `[ ]`，照「接著做」第 1 項問那一題，不問扶輪盃。
 
-`進度.md` 沒有 `[ ]`，「比賽：」也有扶輪盃，而且學生沒有說要停下來時，再問：「育秀盃先做到這裡。要接著做扶輪盃嗎？2027-01-08（五）報名截止。」學生同意就做第 10 步。
+`進度.md` 沒有 `[ ]`，「比賽：」也有扶輪盃，沒有「扶輪盃報名：不能報名」，而且學生沒有說要停下來時，再問：「育秀盃先做到這裡。要接著做扶輪盃嗎？2027-01-08（五）報名截止。」學生同意就做第 10 步。
 
 ## 第 10 步：扶輪盃的報名和海報
 
-1. 照 [references/rotary-signup.md](references/rotary-signup.md) 寫原型概念說明，帶學生交給老師。這次對話已經做過就跳過。
+1. 照 [references/rotary-signup.md](references/rotary-signup.md) 寫原型概念說明，帶學生交給老師。這次對話已經做過就跳過。老師說不能報名時，不做第 2 項。
 2. 照 [references/rotary-texts.md](references/rotary-texts.md) 做海報的三個部分：五段文字、三張圖片、填進 pptx。
 
 完成條件：報名和 rotary-signup.md 的完成條件一樣，海報和 rotary-texts.md 的「最後的訊息」一樣。

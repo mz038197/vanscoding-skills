@@ -300,6 +300,20 @@ def test_student_fills_the_sign_up_data_and_hands_it_in() -> None:
     assert "「另存新檔」" in names and "專案外面" in names
 
 
+def test_no_sign_up_is_written_down_and_stops_the_poster() -> None:
+    record = "扶輪盃報名：不能報名"
+    section = rotary_signup().split("## 老師說不能報名\n")[1].split("\n## ")[0]
+    skill = (SKILL / "SKILL.md").read_text("utf-8")
+    resume = skill.split("### 接著做\n")[1].split("\n## ")[0]
+
+    assert record in section and "不做扶輪盃的海報" in section
+    # 先看這一行，才問有沒有報名。
+    assert resume.index(record) < resume.index("學生說要報名扶輪盃")
+    (offer,) = [line for line in skill.splitlines() if "要接著做扶輪盃嗎" in line]
+    assert record in offer
+    assert record in (SKILL / "references/folder-format.md").read_text("utf-8")
+
+
 def test_final_message_and_checklist_have_the_same_dates(rotary_project: Path) -> None:
     run(rotary_project, "make", "扶輪盃")
     path = rotary_project / "比賽文件/扶輪盃/最後的清單.md"
