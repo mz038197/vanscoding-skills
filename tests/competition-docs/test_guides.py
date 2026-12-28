@@ -275,6 +275,44 @@ def test_rotary_only_student_answers_11_topics(new_project: Path) -> None:
     assert "改成「共 11 題」" in questions
 
 
+# 扶輪盃的報名。
+
+
+def rotary_signup() -> str:
+    return (SKILL / "references/rotary-signup.md").read_text("utf-8")
+
+
+def test_concept_page_has_the_three_required_parts() -> None:
+    page = rotary_signup().split("```")[1]
+
+    titles = [part.splitlines()[0] for part in page.strip().split("\n\n")]
+    assert titles == ["專案標題", "痛點目的", "運作流程"]
+
+
+def test_student_fills_the_sign_up_data_and_hands_it_in() -> None:
+    lines = rotary_signup().splitlines()
+    (rule,) = [line for line in lines if line.startswith("- **學生自己填")]
+
+    for words in ("姓名", "學號", "電話", "簽名", "不問、不填、不存"):
+        assert words in rule
+    # 學生加上名字的那一份不在專案裡，所以 Coding Agent 不會讀到。
+    (names,) = [line for line in lines if "要不要寫隊伍和組員" in line]
+    assert "「另存新檔」" in names and "專案外面" in names
+
+
+def test_final_message_and_checklist_have_the_same_dates(rotary_project: Path) -> None:
+    run(rotary_project, "make", "扶輪盃")
+    path = rotary_project / "比賽文件/扶輪盃/最後的清單.md"
+    checklist = path.read_text("utf-8").split("## 之後的日期")[1]
+    message = rotary_guide().split("> 重要日期：")[1].split("\n\n")[0]
+
+    def dates(text: str) -> list[str]:
+        return re.findall(r"2027-\d\d-\d\d", text)
+
+    assert dates(message) == dates(checklist) != []
+    assert "我沒有資料" not in rotary_guide()
+
+
 def stop_rows() -> dict[str, list[str]]:
     """小程式停下來的表格：每一列要找的字。"""
     table = rotary_guide().split("| 小程式說 | 告訴學生 |")[1].split("\n\n")[0]

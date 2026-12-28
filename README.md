@@ -196,7 +196,7 @@ vanscoding-skills/                     # Monorepo 根目錄
 | **peas-workshop-advanced-coach** | 凡思 Workshop Bridge 教練 | **WG-13～22** 路由／狀態機：依 `references/bridge/` 逐關卡 handoff；WG-13～21 可選直接實作或引導釐清；**WG-22** 契約優先拆檔 `agent_core.py` + `main.py` |
 | **fadou-ai-exam-coach** | 法鬥超人｜AI 素養認證備考 | 資策會 III 複習、專項練習、**50 題網頁模擬考**（`build_mock_exam.py --open`）、錯題解析；上傳版題庫、反套題 |
 | **netlify-publish** | 課堂 Netlify 發佈 | 本機靜態檔／`dist` 上傳；學生只在瀏覽器授權；一律 `--prod`；缺 `index.html` 時複製首頁檔 |
-| **competition-docs** | 育秀盃和扶輪盃比賽文件 | 引導學生回答固定的題目（育秀盃 15 題，扶輪盃 11 題）並照回答追問，再確認文字和圖片。育秀盃：小程式畫系統架構圖和功能流程圖，產生企劃書 PDF、作品說明、A3 攤位海報和 2 張作品圖片，再一步一步帶學生到官網報名和上傳。扶輪盃：小程式填好老師給的海報 pptx。兩個比賽都會檢查規則，共同的題目只答一次。學生用 `npx skills add` 安裝，見[下面的步驟](#competition-docs-install) |
+| **competition-docs** | 育秀盃和扶輪盃比賽文件 | 引導學生回答固定的題目（育秀盃 15 題，扶輪盃 11 題）並照回答追問，再確認文字和圖片。育秀盃：小程式畫系統架構圖和功能流程圖，產生企劃書 PDF、作品說明、A3 攤位海報和 2 張作品圖片，再一步一步帶學生到官網報名和上傳。扶輪盃：多問一題，寫好報名要交的一頁原型概念說明，帶學生交給老師，再由小程式填好老師給的海報 pptx。兩個比賽都會檢查規則，共同的題目只答一次。學生用 `npx skills add` 安裝，見[下面的步驟](#competition-docs-install) |
 
 > `vcstage` skill 已搬到 [vcstage](https://github.com/mz038197/vcstage) repo，原始碼以該 repo 為準。
 
@@ -652,7 +652,7 @@ Each skill is self-contained with its own SKILL.md, scripts (where applicable), 
 | **peas-workshop-advanced-coach** | Fansi Workshop Bridge coach | **WG-13–22** — progress scan via `wg_milestone_checklist.md`, route to one `references/bridge/` card; WG-22 contract-first split of `agent_core.py` + `main.py` |
 | **fadou-ai-exam-coach** | Fadou AI literacy exam coach | III certification review, drill practice, **50-question web mock exam** with auto-open browser; upload-safe question banks, anti-leak rules |
 | **netlify-publish** | Classroom Netlify publish | Upload local static files / `dist`; student authorizes in their own browser; always `--prod`; copy homepage to `index.html` if missing |
-| **competition-docs** | 育秀盃 and 扶輪盃 competition documents | Guides a student team through fixed topics (15 for 育秀盃, 11 for 扶輪盃) and asks follow-up questions from their answers. For 育秀盃, programs make the proposal PDF, the entry text, the A3 poster and 2 pictures. Then the coding agent guides the student through the sign-up and the upload on the official website. For 扶輪盃, a program fills the poster pptx that the teacher supplies. Programs check the rules of both, and the student answers a shared topic one time. Students install it with `npx skills add`, see [the steps](#competition-docs-install-en) |
+| **competition-docs** | 育秀盃 and 扶輪盃 competition documents | Guides a student team through fixed topics (15 for 育秀盃, 11 for 扶輪盃) and asks follow-up questions from their answers. For 育秀盃, programs make the proposal PDF, the entry text, the A3 poster and 2 pictures. Then the coding agent guides the student through the sign-up and the upload on the official website. For 扶輪盃, the coding agent asks one more question, writes the one-page concept description for the sign-up, and tells the student how to hand it to the teacher. Then a program fills the poster pptx that the teacher supplies. Programs check the rules of both, and the student answers a shared topic one time. Students install it with `npx skills add`, see [the steps](#competition-docs-install-en) |
 
 > The `vcstage` skill moved to the [vcstage](https://github.com/mz038197/vcstage) repo. That repo holds its source.
 
