@@ -6,7 +6,7 @@ from copy import deepcopy
 from pathlib import Path
 
 import pytest
-from helpers import REPO, run
+from helpers import REPO, outputs, run
 from pptx import Presentation
 from rotary_helpers import DRAFT, TEMPLATE, TEXTS, make_template, ours
 
@@ -134,6 +134,28 @@ def test_readme_backup_sentence_finds_the_skill() -> None:
     assert "把 `.agents` 換成 `.claude`" in text
     assert "change `.agents` to `.claude`" in text
     assert "範圍時選 **Project**" in text and "Select **Project**" in text
+
+
+# 育秀盃的報名和上傳。
+
+
+def test_upload_steps_name_every_file_the_program_makes(complete_project: Path) -> None:
+    text = (SKILL / "references/yuxiu-signup.md").read_text("utf-8")
+    named = set(re.findall(r"〈競賽編號〉_([^`\\]+)`", text))
+
+    assert run(complete_project, "make", "育秀盃").returncode == 0
+    made = outputs(complete_project)
+
+    assert {name.partition("_")[2] for name in made} == named
+
+
+def test_student_types_the_private_data_and_presses_the_buttons() -> None:
+    text = (SKILL / "references/yuxiu-signup.md").read_text("utf-8")
+    (rule,) = [line for line in text.splitlines() if line.startswith("- **學生自己填")]
+
+    for words in ("密碼", "不問、不填、不存", "同意書", "「確定送出」", "「上傳」"):
+        assert words in rule
+    assert "沒有實際試過" in text
 
 
 # 扶輪盃的引導內容要和小程式一樣。
