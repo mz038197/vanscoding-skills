@@ -2,7 +2,7 @@
 name: ask-vans
 description: 凡思島的全島家教。學生輸入 /ask-vans 才啟動，可以直接問，也可以什麼都不說：看他現在的狀況，再決定要帶他做委託、修程式、講觀念，還是回答島上的問題。學生不用會 Python。
 disable-model-invocation: true
-version: "2.3.0"
+version: "2.4.0"
 updated: "2027-01-02"
 ---
 
