@@ -5,7 +5,6 @@ uv run --no-project --with pytest pytest tests/ask-vans
 
 import threading
 from collections.abc import Iterator
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -25,7 +24,7 @@ def server() -> Iterator[FakeServer]:
 
 
 @pytest.fixture
-def student(server: ThreadingHTTPServer, tmp_path: Path) -> Iterator[Student]:
+def student(server: FakeServer, tmp_path: Path) -> Iterator[Student]:
     """學生的電腦：中文而且有空格的專案資料夾，裡面有交件檔。"""
     project = tmp_path / "我的 專案"
     (project / "線性回歸").mkdir(parents=True)

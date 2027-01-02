@@ -83,7 +83,8 @@ class FakeHandler(BaseHTTPRequestHandler):
             self.server.sha256 = json.loads(body)["sha256"]
             return self.reply(self.server.nonce_reply)
         if url.path == "/api/program/submissions":
-            fits = self.headers["Authorization"] == f"Bearer {ID_TOKEN}" and hashlib.sha256(body).hexdigest() == self.server.sha256
+            same_file = hashlib.sha256(body).hexdigest() == self.server.sha256
+            fits = same_file and self.headers["Authorization"] == f"Bearer {ID_TOKEN}"
             self.server.submitted = body
             return self.reply(self.server.submission_reply if fits else (401, {"state": "signed_out", "message": "身分不對"}))
         return self.reply((404, b"not found"))
@@ -91,10 +92,17 @@ class FakeHandler(BaseHTTPRequestHandler):
     def token(self, body: bytes) -> tuple[int, object]:
         fields = {name: values[0] for name, values in parse_qs(body.decode()).items()}
         asked = self.server.authorization
-        challenge = base64.urlsafe_b64encode(hashlib.sha256(fields["code_verifier"].encode()).digest()).rstrip(b"=").decode()
+        digest = hashlib.sha256(fields["code_verifier"].encode()).digest()
+        challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+        expected = {
+            "response_type": "code",
+            "client_id": "island-submit",
+            "scope": "openid student",
+            "nonce": NONCE,
+            "code_challenge_method": "S256",
+        }
         fits = (
-            {name: asked[name] for name in ("response_type", "client_id", "scope", "nonce", "code_challenge_method")}
-            == {"response_type": "code", "client_id": "island-submit", "scope": "openid student", "nonce": NONCE, "code_challenge_method": "S256"}
+            {name: asked[name] for name in expected} == expected
             and asked["code_challenge"] == challenge
             and fields["grant_type"] == "authorization_code"
             and fields["code"] == CODE
@@ -132,7 +140,10 @@ class Student:
     def start(self, *, wait_seconds: float | None = None, file: str = "線性回歸/交件檔.json") -> None:
         command = [sys.executable, str(SCRIPT), "market", file]
         if wait_seconds is not None:  # 只有測試會改等待的時間
-            code = "import sys; sys.path.insert(0, sys.argv.pop(1)); import submit; submit.WAIT_SECONDS = float(sys.argv.pop(1)); sys.exit(submit.main())"
+            code = (
+                "import sys; sys.path.insert(0, sys.argv.pop(1)); import submit; "
+                "submit.WAIT_SECONDS = float(sys.argv.pop(1)); sys.exit(submit.main())"
+            )
             command = [sys.executable, "-B", "-c", code, str(SCRIPT.parent), str(wait_seconds), *command[2:]]
         self.process = subprocess.Popen(command, cwd=self.project, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 

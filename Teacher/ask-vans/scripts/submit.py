@@ -69,7 +69,7 @@ def post(url: str, content: bytes, content_type: str, id_token: str = "") -> dic
             answer = json.loads(response.read())
     except (OSError, HTTPException, ValueError):
         raise Stop(UNREACHABLE) from None
-    if not isinstance(answer, dict):
+    if not isinstance(answer, dict) or (response.status >= 500 and "message" not in answer):
         raise Stop(UNREACHABLE)
     return answer
 
@@ -151,7 +151,10 @@ class ConfirmationHandler(BaseHTTPRequestHandler):
         """不記錄，因為網址裡有確認身分用的資料。"""
 
     def show(self, text: str, status: int = 200) -> None:
-        page = f'<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>凡思島交件</title><p>{text}</p></html>'.encode()
+        page = (
+            '<!doctype html><html lang="zh-Hant"><meta charset="utf-8">'
+            f"<title>凡思島交件</title><p>{text}</p></html>"
+        ).encode()
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(page)))

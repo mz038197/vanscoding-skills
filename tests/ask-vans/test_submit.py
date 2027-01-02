@@ -151,8 +151,9 @@ def test_no_connection_to_the_island(student: Student) -> None:
     assert student.output == UNREACHABLE + "\n"
 
 
-def test_router_goes_down_after_continue(server: FakeServer, student: Student) -> None:
-    server.token_reply = (503, b"down")
+@pytest.mark.parametrize("answer", [b"down", {"detail": "unavailable"}], ids=["text", "json"])
+def test_router_goes_down_after_continue(server: FakeServer, student: Student, answer: object) -> None:
+    server.token_reply = (503, answer)
     student.start()
     student.press_continue()
 
