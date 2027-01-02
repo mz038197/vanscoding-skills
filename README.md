@@ -73,7 +73,8 @@ vanscoding-skills/                     # Monorepo 根目錄
 │   ├── peas-workshop-advanced-coach/  # 凡思 Workshop Bridge 教練（WG-13～22 路由、bridge 卡、WG-22 拆檔）
 │   ├── fadou-ai-exam-coach/           # 法鬥超人｜AI 素養認證備考（網頁 50 題模擬考、複習、專項）
 │   ├── netlify-publish/               # 課堂靜態檔發佈到 Netlify（ticket login、一律 prod）
-│   └── competition-docs/              # 育秀盃和扶輪盃比賽文件引導（企劃書 PDF、海報、作品圖片、規則檢查）
+│   ├── competition-docs/              # 育秀盃和扶輪盃比賽文件引導（企劃書 PDF、海報、作品圖片、規則檢查）
+│   └── vans-island-tutor/             # 凡思島家教（學生先決定、AI 才動手；菜市場：高麗菜猜價進階）
 │
 └── Productivity/                      # 🚀 生產力工具整合
     ├── google-email/                  # Gmail 電子郵件管理
@@ -93,7 +94,7 @@ vanscoding-skills/                     # Monorepo 根目錄
 - **Media/** - 媒體生成、音樂與 CLI 生圖（4 個技能）
 - **Vision/** - 電腦視覺與人臉辨識（1 個技能）
 - **Search/** - 搜尋、查證與即時資訊（1 個技能）
-- **Teacher/** - 教學與課務流程（10 個技能）
+- **Teacher/** - 教學與課務流程（11 個技能）
 - **Productivity/** - 雲端工具、Readmoo 與前端設計（4 個技能）
 
 **每個技能的標準結構：**
@@ -103,7 +104,7 @@ vanscoding-skills/                     # Monorepo 根目錄
 - `LICENSE.txt` - 授權條款（如適用）
 - 其他文件 - 參考資料、指南、架構定義等
 
-**共計：** 40 個可獨立安裝的技能模組
+**共計：** 41 個可獨立安裝的技能模組
 
 ### 技能概覽
 
@@ -197,6 +198,7 @@ vanscoding-skills/                     # Monorepo 根目錄
 | **fadou-ai-exam-coach** | 法鬥超人｜AI 素養認證備考 | 資策會 III 複習、專項練習、**50 題網頁模擬考**（`build_mock_exam.py --open`）、錯題解析；上傳版題庫、反套題 |
 | **netlify-publish** | 課堂 Netlify 發佈 | 本機靜態檔／`dist` 上傳；學生只在瀏覽器授權；一律 `--prod`；缺 `index.html` 時複製首頁檔 |
 | **competition-docs** | 育秀盃和扶輪盃比賽文件 | 引導學生回答固定的題目（育秀盃 15 題，扶輪盃 11 題）並照回答追問，再確認文字和圖片。育秀盃：小程式畫系統架構圖和功能流程圖，產生企劃書 PDF、作品說明、A3 攤位海報和 2 張作品圖片，再一步一步帶學生到官網報名和上傳。扶輪盃：多問一題，寫好報名要交的一頁原型概念說明，帶學生交給老師，再由小程式填好老師給的海報 pptx。兩個比賽都會檢查規則，共同的題目只答一次。學生用 `npx skills add` 安裝，見[下面的步驟](#competition-docs-install) |
+| **vans-island-tutor** | 凡思島家教 | 學生說「帶我完成高麗菜猜價進階挑戰」就開始；一次一步、一次一個問題，學生先決定，AI 才寫程式和執行；學生的話照原話記進實驗本，中斷後可以接著做；各站的帶法在 `references/`，目前有菜市場 |
 
 > `vcstage` skill 已搬到 [vcstage](https://github.com/mz038197/vcstage) repo，原始碼以該 repo 為準。
 
@@ -325,6 +327,7 @@ npx skills add mz038197/vanscoding-skills/Teacher/peas-workshop-advanced-coach
 npx skills add mz038197/vanscoding-skills/Teacher/fadou-ai-exam-coach
 npx skills add mz038197/vanscoding-skills/Teacher/netlify-publish
 npx skills add mz038197/vanscoding-skills/Teacher/competition-docs
+npx skills add mz038197/vanscoding-skills/Teacher/vans-island-tutor
 ```
 
 **生產力工具（Productivity）：**
@@ -545,7 +548,7 @@ The repository is organized into nine categories:
   - facenet-cli: facenet-pytorch CLI (`fnet`) for embeddings, face DB, 1:1 / 1:N matching, optional JSON
 - **Search/** - Search, lookup, and current information (1 module)
   - felo-cli: Prefer `@willh/felo-cli --json`, SDK, or `FELO_API_KEY` + Felo OpenAPI for search and fact-finding
-- **Teacher/** - Teaching and class operations (10 modules)
+- **Teacher/** - Teaching and class operations (11 modules)
   - orangeapple-class-report: Orange Apple post-class parent report workflow (Chrome DevTools + Obsidian)
   - peas-example-coach: Fansi checklist coaching — required items only, PEAS splash, thinking grid, `session-records/`, Understanding Assessment Summary (five axes + Sigmoid)
   - peas-challenge-coach: Fansi challenge coach after checklist — `challenges.md`, aligned specs, six-column prompts, program then understanding acceptance (`uv run`), shared scoring format
@@ -556,6 +559,7 @@ The repository is organized into nine categories:
   - peas-workshop-advanced-coach: Fansi Workshop Bridge coach — WG-13–22 router/state machine via `references/bridge/` cards; WG-22 contract-first split of `agent_core.py` + `main.py`
   - fadou-ai-exam-coach: Fadou AI literacy exam coach — III certification review, drill practice, 50-question web mock exam (`build_mock_exam.py --open`), wrong-answer review
   - netlify-publish: Classroom static-file publish to Netlify — ticket login in the student's browser, always `--prod`, copy homepage to `index.html` when missing
+  - vans-island-tutor: Vans Island tutor — the student decides, the coding agent writes and runs the code; one step at a time, student's own words in the notebook; first station: cabbage price challenge
 - **Productivity/** - Productivity tools (4 modules)
   - google-email, google-calendar, readmoo-capture, frontend-design
 
@@ -653,6 +657,7 @@ Each skill is self-contained with its own SKILL.md, scripts (where applicable), 
 | **fadou-ai-exam-coach** | Fadou AI literacy exam coach | III certification review, drill practice, **50-question web mock exam** with auto-open browser; upload-safe question banks, anti-leak rules |
 | **netlify-publish** | Classroom Netlify publish | Upload local static files / `dist`; student authorizes in their own browser; always `--prod`; copy homepage to `index.html` if missing |
 | **competition-docs** | 育秀盃 and 扶輪盃 competition documents | Guides a student team through fixed topics (15 for 育秀盃, 11 for 扶輪盃) and asks follow-up questions from their answers. For 育秀盃, programs make the proposal PDF, the entry text, the A3 poster and 2 pictures. Then the coding agent guides the student through the sign-up and the upload on the official website. For 扶輪盃, the coding agent asks one more question, writes the one-page concept description for the sign-up, and tells the student how to hand it to the teacher. Then a program fills the poster pptx that the teacher supplies. Programs check the rules of both, and the student answers a shared topic one time. Students install it with `npx skills add`, see [the steps](#competition-docs-install-en) |
+| **vans-island-tutor** | Vans Island tutor | Starts when the student says 「帶我完成高麗菜猜價進階挑戰」. One step and one question at a time: the student decides first, then the coding agent writes and runs the code. It records the student's own words in the notebook and can resume later. Each station has one file in `references/`; the first is the cabbage price challenge |
 
 > The `vcstage` skill moved to the [vcstage](https://github.com/mz038197/vcstage) repo. That repo holds its source.
 
@@ -748,6 +753,7 @@ npx skills add mz038197/vanscoding-skills/Teacher/peas-workshop-advanced-coach
 npx skills add mz038197/vanscoding-skills/Teacher/fadou-ai-exam-coach
 npx skills add mz038197/vanscoding-skills/Teacher/netlify-publish
 npx skills add mz038197/vanscoding-skills/Teacher/competition-docs
+npx skills add mz038197/vanscoding-skills/Teacher/vans-island-tutor
 
 # Productivity
 npx skills add mz038197/vanscoding-skills/Productivity/google-email
