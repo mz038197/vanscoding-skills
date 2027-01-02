@@ -153,6 +153,8 @@ class ConfirmationHandler(BaseHTTPRequestHandler):
     def show(self, text: str, status: int = 200) -> None:
         page = (
             '<!doctype html><html lang="zh-Hant"><meta charset="utf-8">'
+            "<style>body{display:grid;place-content:center;min-height:100vh;margin:0;"
+            "font:2rem/1.6 system-ui,sans-serif;text-align:center}p{margin:1em}</style>"
             f"<title>凡思島交件</title><p>{text}</p></html>"
         ).encode()
         self.send_response(status)
