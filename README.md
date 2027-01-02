@@ -74,7 +74,7 @@ vanscoding-skills/                     # Monorepo 根目錄
 │   ├── fadou-ai-exam-coach/           # 法鬥超人｜AI 素養認證備考（網頁 50 題模擬考、複習、專項）
 │   ├── netlify-publish/               # 課堂靜態檔發佈到 Netlify（ticket login、一律 prod）
 │   ├── competition-docs/              # 育秀盃和扶輪盃比賽文件引導（企劃書 PDF、海報、作品圖片、規則檢查）
-│   └── ask-vans/                      # 凡思島全島家教（學生輸入 /ask-vans；看狀況帶做委託、修程式、講觀念、答島上的事）
+│   └── ask-vans/                      # 凡思島全島家教（學生輸入 /ask-vans；看狀況帶做委託、修程式、講觀念、答島上的事、幫忙交件）
 │
 └── Productivity/                      # 🚀 生產力工具整合
     ├── google-email/                  # Gmail 電子郵件管理
@@ -198,7 +198,7 @@ vanscoding-skills/                     # Monorepo 根目錄
 | **fadou-ai-exam-coach** | 法鬥超人｜AI 素養認證備考 | 資策會 III 複習、專項練習、**50 題網頁模擬考**（`build_mock_exam.py --open`）、錯題解析；上傳版題庫、反套題 |
 | **netlify-publish** | 課堂 Netlify 發佈 | 本機靜態檔／`dist` 上傳；學生只在瀏覽器授權；一律 `--prod`；缺 `index.html` 時複製首頁檔 |
 | **competition-docs** | 育秀盃和扶輪盃比賽文件 | 引導學生回答固定的題目（育秀盃 15 題，扶輪盃 11 題）並照回答追問，再確認文字和圖片。育秀盃：小程式畫系統架構圖和功能流程圖，產生企劃書 PDF、作品說明、A3 攤位海報和 2 張作品圖片，再一步一步帶學生到官網報名和上傳。扶輪盃：多問一題，寫好報名要交的一頁原型概念說明，帶學生交給老師，再由小程式填好老師給的海報 pptx。兩個比賽都會檢查規則，共同的題目只答一次。學生用 `npx skills add` 安裝，見[下面的步驟](#competition-docs-install) |
-| **ask-vans** | 凡思島全島家教 | 學生輸入 `/ask-vans` 才啟動，可以直接問，也可以什麼都不說；先看狀況，再決定要接著帶、修程式、講觀念，還是回答島上的問題；該由學生決定的事不替他決定。高麗菜猜價進階一步一步帶，入門平常只回答，學生說「帶我玩」才帶一個小實驗；細節在 `references/`，只讀需要的 |
+| **ask-vans** | 凡思島全島家教 | 學生輸入 `/ask-vans` 才啟動，可以直接問，也可以什麼都不說；先看狀況，再決定要接著帶、修程式、講觀念，還是回答島上的問題；該由學生決定的事不替他決定。高麗菜猜價進階一步一步帶，入門平常只回答，學生說「帶我玩」才帶一個小實驗。學生說「幫我交」，就用 `scripts/submit.py` 把交件檔送到島上，每次都由學生在瀏覽器確認身分；細節在 `references/`，只讀需要的 |
 
 > `vcstage` skill 已搬到 [vcstage](https://github.com/mz038197/vcstage) repo，原始碼以該 repo 為準。
 
@@ -559,7 +559,7 @@ The repository is organized into nine categories:
   - peas-workshop-advanced-coach: Fansi Workshop Bridge coach — WG-13–22 router/state machine via `references/bridge/` cards; WG-22 contract-first split of `agent_core.py` + `main.py`
   - fadou-ai-exam-coach: Fadou AI literacy exam coach — III certification review, drill practice, 50-question web mock exam (`build_mock_exam.py --open`), wrong-answer review
   - netlify-publish: Classroom static-file publish to Netlify — ticket login in the student's browser, always `--prod`, copy homepage to `index.html` when missing
-  - ask-vans: Vans Island tutor — the student types `/ask-vans`; it looks at the situation, then guides a notebook, fixes an error, explains an idea or answers a question about the island; the student makes the decisions
+  - ask-vans: Vans Island tutor — the student types `/ask-vans`; it looks at the situation, then guides a notebook, fixes an error, explains an idea, answers a question about the island or hands in the work; the student makes the decisions
 - **Productivity/** - Productivity tools (4 modules)
   - google-email, google-calendar, readmoo-capture, frontend-design
 
@@ -657,7 +657,7 @@ Each skill is self-contained with its own SKILL.md, scripts (where applicable), 
 | **fadou-ai-exam-coach** | Fadou AI literacy exam coach | III certification review, drill practice, **50-question web mock exam** with auto-open browser; upload-safe question banks, anti-leak rules |
 | **netlify-publish** | Classroom Netlify publish | Upload local static files / `dist`; student authorizes in their own browser; always `--prod`; copy homepage to `index.html` if missing |
 | **competition-docs** | 育秀盃 and 扶輪盃 competition documents | Guides a student team through fixed topics (15 for 育秀盃, 11 for 扶輪盃) and asks follow-up questions from their answers. For 育秀盃, programs make the proposal PDF, the entry text, the A3 poster and 2 pictures. Then the coding agent guides the student through the sign-up and the upload on the official website. For 扶輪盃, the coding agent asks one more question, writes the one-page concept description for the sign-up, and tells the student how to hand it to the teacher. Then a program fills the poster pptx that the teacher supplies. Programs check the rules of both, and the student answers a shared topic one time. Students install it with `npx skills add`, see [the steps](#competition-docs-install-en) |
-| **ask-vans** | Vans Island tutor | Starts only when the student types `/ask-vans`, with or without a question. It looks at the situation first, then continues the work, fixes an error, explains an idea or answers a question about the island. It does not make the decisions that belong to the student. It guides the advanced cabbage price notebook step by step. For the beginner notebook it only answers, and runs one small experiment when the student says 「帶我玩」. The details are in `references/`, and it reads only the files that it needs |
+| **ask-vans** | Vans Island tutor | Starts only when the student types `/ask-vans`, with or without a question. It looks at the situation first, then continues the work, fixes an error, explains an idea or answers a question about the island. It does not make the decisions that belong to the student. It guides the advanced cabbage price notebook step by step. For the beginner notebook it only answers, and runs one small experiment when the student says 「帶我玩」. When the student says 「幫我交」, it sends the submission file to the island with `scripts/submit.py`, and the student confirms their identity in the browser each time. The details are in `references/`, and it reads only the files that it needs |
 
 > The `vcstage` skill moved to the [vcstage](https://github.com/mz038197/vcstage) repo. That repo holds its source.
 
